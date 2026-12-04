@@ -1,0 +1,80 @@
+# Gradle files
+.gradle/
+build/
+.kotlin/
+/spatial-app/.gradle/
+/spatial-app/build/
+/spatial-app/app/build/
+
+# Local configuration file (sdk path, etc)
+local.properties
+/spatial-app/local.properties
+
+# Log/OS Files
+*.log
+.DS_Store
+Thumbs.db
+
+# Android Studio generated files and folders
+captures/
+.externalNativeBuild/
+.cxx/
+*.apk
+*.ap_
+*.aab
+output.json
+
+# IntelliJ
+*.iml
+.idea/
+misc.xml
+deploymentTargetDropDown.xml
+render.experimental.xml
+
+# Keystore files
+*.jks
+*.keystore
+
+# Google Services (e.g. APIs or Firebase)
+google-services.json
+
+# Android Profiling
+*.hprof
+
+# Relay server dependencies, build output, and local secrets
+/relay-server/**/node_modules/
+/relay-server/**/dist/
+/relay-server/**/build/
+/relay-server/**/.venv/
+/relay-server/**/__pycache__/
+/relay-server/**/.env
+/relay-server/**/.env.local
+
+# >>> pico-cli managed: do not edit >>>
+/.agents/skills/pico-spatial-app-designer/
+/.agents/skills/porting-android-app/
+/.agents/skills/scene-inspector/
+/.agents/skills/spatial-accessibility/
+/.agents/skills/spatial-app-dev-workflow/
+/.agents/skills/spatial-app-onboarding/
+/.agents/skills/spatial-app-performance-analysis/
+/.agents/skills/spatial-app-performance-workflow/
+/.agents/skills/spatial-bundle-scene-reader/
+/.agents/skills/spatial-design-to-app/
+/.agents/skills/spatial-editor/
+/.agents/skills/spatial-quality-review/
+/.agents/skills/spatial-sdk-guideline/
+/.agents/skills/spatial-sdk-scene-builder/
+/.agents/skills/spatial-sdk-update/
+/.agents/skills/spatialml-debugging/
+/.agents/skills/spatialml/
+/.agents/skills/threejs-to-spatial/
+/PICO-SPATIAL-AGENTIC-TOOLS.AGENTS.md
+/.pico-env.json
+/.pico/
+/.pico-setup-resources.*.tmp/
+# <<< pico-cli managed <<<
+
+# project dev file
+/assets
+/docs

@@ -1,0 +1,116 @@
+<!-- pico-cli:plugin-context:pico-spatial-agentic-tools:start -->
+## Plugin Context
+
+### Spatial Accessibility Runtime Fast Path
+
+For gameplay or a business goal, load the `spatial-accessibility` Skill directly.
+Reject requests requiring real-time reactions before code, device queries or dispatch.
+Unknown scenes fail closed. A supplied source-proven static initial state uses one goal
+call without an extra setup query; cosmetic NPC movement alone does not reject the task.
+
+For a clear single action, when project instructions already declare the CLI entry, device,
+package, target and action arguments, use this fast path:
+- execute exactly one declared `interact act` command, one `interact route` command for a
+  Contract-declared cross-surface target, or one `interact batch` command for multiple
+  ordered actions;
+- do not read additional plugin context, invoke a Skill, inspect source, query first, call
+  `--help`, or repeat a performed mutation;
+- use `--action <string-key>` and `--arguments '<json-object>'`; never use `--args`,
+  `--key`, or put JSON after `--action`;
+- append `--refresh never --compact --format json` for local transform actions;
+- return dispatch results separately from application goal completion; `performed` is not
+  completion evidence.
+
+Exact single-action shape:
+
+```bash
+pico-cli interact act --device <serial> --package <package> \
+  --semantic-id <semantic-id> --action <string-key> \
+  --arguments '<json-object>' --refresh never --compact --format json
+```
+
+Exact cross-surface shape:
+
+```bash
+pico-cli interact route --device <serial> --project <app-project> \
+  --component <contract-id> --action <string-key> \
+  --arguments '<json-object>' --compact --format json
+```
+
+For development, authoring, audit, unknown targets or arguments, ambiguity, or runtime failure, read `./PICO-SPATIAL-AGENTIC-TOOLS.AGENTS.md` for the full PICO Spatial plugin guidance.
+<!-- pico-cli:plugin-context:pico-spatial-agentic-tools:end -->
+
+## SpatialPet Project Notes (V1 Implemented)
+
+### Repository Layout
+
+- `./spatial-app/` contains the Kotlin/Gradle Android project, app sources, tests, and Gradle wrapper. Keep the machine-specific Android SDK settings in `spatial-app/local.properties`.
+- `./relay-server/` is reserved for the V3 relay between the desktop harness and SpatialPet on the headset.
+- `./docs/` and `./AssetsRef/` hold the product documentation and reference assets. Local captures stay in `./captures/`.
+- PICO CLI manages `.agents/`, `.pico-env.json`, and the platform guidance at the repository root.
+
+### Current State
+- **App**: `SpatialPet` (Kotlin + Jetpack Compose + PICO Spatial SDK BOM `6.3.4`, V1 spatial interaction complete).
+- **Default Space Mode**: **Shared Space Volumetric** (`DefaultWindowContainer` + `Form.Volumetric`, `960x720x960 dp`, `materialbackground = 0`, `captionbar = 1` auto-hide, no Full Space `Stage`).
+- **Package / Application ID**: `com.sprixel.spatialpet`.
+- **Existing Assets**: `AssetsRef/` and `docs/prd.md` are preserved untouched.
+
+### Architecture Overview (Ready for V2/V3)
+- **State Machine (`pet/state/`)**: `PetState` (`IDLE`, `WANDER`, `HELD` active in V1; `HAPPY`, `SHY`, `THINKING`, `SLEEPY` reserved for V2/V3), `PetBehaviorMode`, `PetStateEvent` (including `ExternalStateRequested` hook), and `PetStateMachine`.
+- **Locomotion & Bounds (`pet/locomotion/`)**: Pure Kotlin right-handed meter math (`SpatialVec3`, `PetVolumeBounds`, `PetLocomotionMath`, `PetLocomotionController`) for XZ horizontal wandering, volume clipping prevention, smooth shortest-arc yaw turning, breathing/waddle motion, and drag-and-drop anchor updating.
+- **Model Provider Strategy (`pet/model/`)**: `PetModelProvider` & `PetModelHandle` decouple avatar construction from interaction/locomotion. V1 provides `WhiteBoxPetModelProvider` (deduplicated primitive chibi blue-whale whitebox with `CollisionComponent`, `InteractableComponent`, `HoverEffectComponent`, and held-state emissive feedback); V2 can add `GlbPetModelProvider("asset://whale_maid_toon.glb")` without changing behavior code.
+- **ECS Runtime (`pet/ecs/`)**: `PetAgentComponent` + `PetBehaviorSystem` drive per-frame `@MainThread` 3D transforms with edge-triggered UI state publishing (no per-frame Compose recomposition).
+- **Scene & Drag Wiring (`pet/scene/`)**: `SpatialViewBounds.kt` measures the runtime `SpatialView ∩ WindowContainer` volume via SDK `convertPosition`; `PetSceneController` manages entity lifecycle cleanup and pinch-drag pixel-to-meter delta conversion.
+- **Minimal SpatialUI Capsule (`ui/PetControlBar.kt`)**: Floating bottom `Augment` capsule using `PicoTheme`, `ToggleButton`, and `Button` (zero Material dependencies), with a clean `extraControls` slot reserved for V2 【互动】/【换装】 buttons.
+
+### Key Files
+- `spatial-app/app/src/main/AndroidManifest.xml`: Declares `LaunchActivity` and Shared Space Volumetric `WindowContainer` metadata (`style="2"`, `960x720x960 dp`, `materialbackground="0"`).
+- `spatial-app/app/src/main/java/com/sprixel/spatialpet/platform/SpatialApplication.kt`: Application entry calling `launch(::mainApp)`.
+- `spatial-app/app/src/main/java/com/sprixel/spatialpet/platform/LaunchActivity.kt`: Extends `SpatialLaunchActivity`.
+- `spatial-app/app/src/main/java/com/sprixel/spatialpet/Main.kt`: Configures `DefaultWindowContainer` wrapped in `PicoTheme { HomePage() }`.
+- `spatial-app/app/src/main/java/com/sprixel/spatialpet/content/HomePage.kt`: Registers `PetAgentComponent` / `PetBehaviorSystem`, hosts `SpatialView` + `detectSpatialDragGesture`, and attaches `PetControlBar`.
+- `spatial-app/gradle/libs.versions.toml` and `spatial-app/app/build.gradle.kts` declare the PICO Spatial BOM `6.3.4` (`spatial-core`, `spatial-ui-*`, `spatial-ui-sense`, `spatial-ui-tracking`), AGP `8.13.2`, Kotlin `2.1.20`, and `compileSdk`/`minSdk`/`targetSdk = 35`.
+
+### SpatialUI-Only Rule (Mandatory)
+- Build **all** 2D UI exclusively with SpatialUI (`com.pico.spatial.ui.design.*`) wrapped in `PicoTheme`, using `PicoTheme.colorScheme` and `PicoTheme.typography`.
+- **Material / Material3 is forbidden**: do not import or add `androidx.compose.material`, `androidx.compose.material3`, `MaterialTheme`, or `Scaffold`.
+
+### Next Evolution Paths (V2 / V3)
+- **V2**: Add `GlbPetModelProvider` loading toon-processed `whale_maid_toon.glb`, add tap/poke recognizers (each in its own `pointerInput` block) driving `HAPPY`/`SHY`/`SLEEPY`, and plug 【互动】/【换装】 into `PetControlBar.extraControls`.
+- **V3**: Connect desktop harness / AI voice dialogue events into `PetLocomotionController.requestExternalState(...)` (`THINKING`, `HAPPY`, etc.).
+
+### Build, Test, Install, and Run (Windows PowerShell)
+
+From the repository root, set JDK 21 for the current PowerShell session and run Gradle from `spatial-app/`.
+
+```powershell
+$env:JAVA_HOME = "C:\Users\78158\AppData\Local\Programs\Android Studio\jbr"
+$env:PATH = "$env:JAVA_HOME\bin;$env:PATH"
+Push-Location .\spatial-app
+try {
+    .\gradlew.bat testDebugUnitTest assembleDebug
+} finally {
+    Pop-Location
+}
+```
+
+The debug APK is `spatial-app/app/build/outputs/apk/debug/app-debug.apk` relative to the repository root. Run the following from that root when emulator validation is needed.
+
+```powershell
+pico-cli emulator start --avd Pico_Emulator_6_3 --version 6.3 --format json -y
+pico-cli app install .\spatial-app\app\build\outputs\apk\debug\app-debug.apk --device emulator-5554
+pico-cli app launch com.sprixel.spatialpet --activity .platform.LaunchActivity --device emulator-5554
+pico-cli emulator stop --avd Pico_Emulator_6_3 --format json
+```
+
+### PICO CLI Project and Workspace Roots
+
+Use `--project "D:\Projects\PicoOS6\SpatialPet\spatial-app" --workspace-root "D:\Projects\PicoOS6\SpatialPet"` for project configuration, detection, and diagnostics. PICO CLI reads the Android project from `--project` and manages the agent resources under `--workspace-root`. Use the same session-local JDK 21 setup as for Gradle.
+
+```powershell
+$spatialProject = "D:\Projects\PicoOS6\SpatialPet\spatial-app"
+$spatialWorkspace = "D:\Projects\PicoOS6\SpatialPet"
+pico-cli project configure --platform spatial --project $spatialProject --workspace-root $spatialWorkspace --agent-tool antigravity codex --yes --format json
+pico-cli project detect --project $spatialProject --workspace-root $spatialWorkspace --format json
+pico-cli doctor --project $spatialProject --workspace-root $spatialWorkspace --agent-tool antigravity codex --platform spatial --format json
+```
