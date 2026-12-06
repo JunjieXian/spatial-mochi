@@ -1,0 +1,16 @@
+
+#project cache data
+.CacheData
+
+#project library
+.Library
+
+#project logs
+Logs/
+
+#user settings
+UserSettings/EditorSceneSettings.yaml
+UserSettings/EditorUserSettings.yaml
+UserSettings/EditorViewportSettings.yaml
+UserSettings/history.json
+

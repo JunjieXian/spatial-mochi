@@ -3,13 +3,10 @@ package com.sprixel.spatialpet.pet.locomotion
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.atan2
-import kotlin.math.cos
 import kotlin.math.exp
 import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
-import kotlin.math.sin
-import kotlin.random.Random
 
 /**
  * Pure Kotlin 3D vector in PICO right-handed meter coordinates
@@ -153,11 +150,10 @@ data class PetVolumeBounds(
 }
 
 /**
- * Pure math utilities for XZ wandering, volume clipping prevention, and smooth yaw turning.
+ * Pure math utilities for volume clipping prevention and smooth yaw turning.
  */
 object PetLocomotionMath {
     private const val RAD_TO_DEG = (180.0 / PI).toFloat()
-    private const val TWO_PI = (2.0 * PI).toFloat()
 
     fun clampToBounds(
         position: SpatialVec3,
@@ -179,81 +175,6 @@ object PetLocomotionMath {
             y = planeY.coerceIn(bounds.minY, bounds.maxY),
             z = position.z.coerceIn(bounds.minZ, bounds.maxZ),
         )
-
-    /**
-     * Picks the next horizontal XZ destination around [anchorCenter] within [wanderRadiusMeters],
-     * strictly clipped inside [bounds] while preserving [anchorCenter]'s clamped Y height.
-     * Attempts multiple samples to ensure a meaningful travel distance of at least
-     * [minStepDistanceMeters] when space permits.
-     */
-    fun pickNextWanderTarget(
-        anchorCenter: SpatialVec3,
-        currentPosition: SpatialVec3,
-        bounds: PetVolumeBounds,
-        wanderRadiusMeters: Float,
-        minStepDistanceMeters: Float = 0.06f,
-        random: Random = Random.Default,
-    ): SpatialVec3 {
-        val clampedAnchor = clampToBounds(anchorCenter, bounds)
-        val planeY = clampedAnchor.y
-        val clampedCurrent = clampToHorizontalPlane(currentPosition, planeY, bounds)
-        val effectiveRadius = max(0f, wanderRadiusMeters)
-
-        if (effectiveRadius <= 1e-4f || (bounds.halfSpanX <= 1e-4f && bounds.halfSpanZ <= 1e-4f)) {
-            return clampedAnchor
-        }
-
-        var bestCandidate = clampedAnchor
-        var bestDistance = clampedCurrent.distanceXZ(bestCandidate)
-
-        repeat(12) {
-            val angle = random.nextFloat() * TWO_PI
-            val radialFraction = 0.45f + 0.55f * random.nextFloat()
-            val dist = effectiveRadius * radialFraction
-            val rawCandidate =
-                SpatialVec3(
-                    x = clampedAnchor.x + sin(angle) * dist,
-                    y = planeY,
-                    z = clampedAnchor.z + cos(angle) * dist,
-                )
-            val candidate = clampToHorizontalPlane(rawCandidate, planeY, bounds)
-            val stepDist = clampedCurrent.distanceXZ(candidate)
-            if (stepDist >= minStepDistanceMeters) {
-                return candidate
-            }
-            if (stepDist > bestDistance) {
-                bestDistance = stepDist
-                bestCandidate = candidate
-            }
-        }
-
-        // Deterministic fallback toward the opposite side of the anchor if random samples were too close.
-        if (bestDistance < minStepDistanceMeters) {
-            val fallbackX =
-                if (clampedCurrent.x >= clampedAnchor.x) {
-                    clampedAnchor.x - effectiveRadius * 0.7f
-                } else {
-                    clampedAnchor.x + effectiveRadius * 0.7f
-                }
-            val fallbackZ =
-                if (clampedCurrent.z >= clampedAnchor.z) {
-                    clampedAnchor.z - effectiveRadius * 0.45f
-                } else {
-                    clampedAnchor.z + effectiveRadius * 0.45f
-                }
-            val fallback =
-                clampToHorizontalPlane(
-                    SpatialVec3(fallbackX, planeY, fallbackZ),
-                    planeY,
-                    bounds,
-                )
-            if (clampedCurrent.distanceXZ(fallback) > bestDistance) {
-                return fallback
-            }
-        }
-
-        return bestCandidate
-    }
 
     /**
      * Computes yaw angle in degrees in PICO right-handed space (+Z forward = 0 deg,

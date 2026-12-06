@@ -2,8 +2,12 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
 
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+
     <application
         android:name=".platform.SpatialApplication"
+        android:usesCleartextTraffic="true"
         android:dataExtractionRules="@xml/data_extraction_rules"
         android:fullBackupContent="@xml/backup_rules"
         android:icon="@mipmap/ic_spatial_launcher"
@@ -16,6 +20,7 @@
         <activity
             android:name=".platform.LaunchActivity"
             android:exported="true"
+            android:launchMode="singleTask"
             android:theme="@style/Theme.SpatialPetTheme">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
@@ -32,14 +37,14 @@
                 android:name="pico.spatial.windowcontainer.style"
                 android:value="2" />
 
-            <!-- Balanced 3D activity volume (width x height x depth in dp) -->
+            <!-- Default scene Volume synchronized from EditorContainerSettings.json at build time. -->
             <meta-data
                 android:name="pico.spatial.windowcontainer.defaultsize"
-                android:value="960x720x960" />
+                android:value="${editorVolumeDefaultSize}" />
 
             <meta-data
                 android:name="pico.spatial.windowcontainer.defaultsize.unit"
-                android:value="dp" />
+                android:value="${editorVolumeDefaultSizeUnit}" />
 
             <!-- ContentMinSize ("1"): supports natural volumetric sizing -->
             <meta-data
@@ -65,6 +70,11 @@
             <meta-data
                 android:name="pico.spatial.windowcontainer.materialbackground"
                 android:value="0" />
+
+            <!-- VolumeBasePanelType.None ("1"): never show the system volumetric base panel -->
+            <meta-data
+                android:name="pico.spatial.windowcontainer.volumebasepanel"
+                android:value="1" />
         </activity>
 
         <meta-data android:name="icon.3d.list" android:resource="@array/icon_3d_list" />

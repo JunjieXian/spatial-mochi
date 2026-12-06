@@ -1,0 +1,62 @@
+{
+  "components": [
+    {
+      "package": "com.sprixel.spatialpet.pet.components",
+      "name": "LocomotionComponent",
+      "properties": [
+        {
+          "name": "moveSpeed",
+          "type": "Float",
+          "defaultValue": "0.24"
+        },
+        {
+          "name": "gravity",
+          "type": "Float",
+          "defaultValue": "4.2"
+        },
+        {
+          "name": "gravityEnabled",
+          "type": "Boolean",
+          "defaultValue": "true"
+        }
+      ]
+    },
+    {
+      "package": "com.sprixel.spatialpet.pet.components",
+      "name": "AgentStateComponent",
+      "properties": [
+        {
+          "name": "configPath",
+          "type": "String",
+          "defaultValue": "pets/deepseek.json"
+        },
+        {
+          "name": "initialState",
+          "type": "String",
+          "defaultValue": "IDLE"
+        },
+        {
+          "name": "harnessTool",
+          "type": "String",
+          "defaultValue": ""
+        }
+      ]
+    },
+    {
+      "package": "com.sprixel.spatialpet.pet.components",
+      "name": "InteractionComponent",
+      "properties": [
+        {
+          "name": "touchEnabled",
+          "type": "Boolean",
+          "defaultValue": "true"
+        },
+        {
+          "name": "grabEnabled",
+          "type": "Boolean",
+          "defaultValue": "true"
+        }
+      ]
+    }
+  ]
+}

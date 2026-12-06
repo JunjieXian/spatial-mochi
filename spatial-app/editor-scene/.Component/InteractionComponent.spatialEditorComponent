@@ -1,0 +1,17 @@
+{
+  "name": "InteractionComponent",
+  "package": "com.sprixel.spatialpet.pet.components",
+  "properties": [
+    {
+      "name": "touchEnabled",
+      "type": "Boolean",
+      "defaultValue": "true"
+    },
+    {
+      "name": "grabEnabled",
+      "type": "Boolean",
+      "defaultValue": "true"
+    }
+  ],
+  "time": 1796524297
+}

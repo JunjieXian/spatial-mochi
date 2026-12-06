@@ -1,35 +1,75 @@
 package com.sprixel.spatialpet.pet.state
 
 /**
- * Extensible lifecycle state of the SpatialPet companion.
+ * Functional category of a [PetState] in the SpatialPet state machine.
  *
- * V1 actively drives [IDLE], [WANDER], and [HELD].
- * V2/V3 states ([HAPPY], [SHY], [THINKING], [SLEEPY]) are declared up front so
- * future model animations, tap reactions, and desktop harness sync can plug into
- * the same state machine without breaking V1 contracts.
+ * - [HARNESS]: Core AI harness lifecycle states driven by connected coding tools.
+ * - [INTERACTION]: Local or debug physical/emotional interaction states.
  */
-enum class PetState(val isV1Active: Boolean) {
-    IDLE(isV1Active = true),
-    WANDER(isV1Active = true),
-    HELD(isV1Active = true),
-    HAPPY(isV1Active = false),
-    SHY(isV1Active = false),
-    THINKING(isV1Active = false),
-    SLEEPY(isV1Active = false),
+enum class PetStateCategory {
+    HARNESS,
+    INTERACTION,
 }
 
 /**
- * Autonomy preference for the pet's grounded behavior.
+ * Data-driven state definitions used by the state machine, relay protocol, and pet profile
+ * animation mappings.
+ *
+ * Adding a new state only requires appending an entry here with its protocol [id], [category],
+ * and optional transient [defaultDurationSeconds].
  */
-enum class PetBehaviorMode {
-    AUTONOMOUS_WANDER,
-    STAY_IDLE,
-}
+enum class PetState(
+    val id: String,
+    val category: PetStateCategory,
+    val defaultDurationSeconds: Float? = null,
+) {
+    // Harness lifecycle states (6)
+    IDLE("idle", PetStateCategory.HARNESS),
+    THINKING("thinking", PetStateCategory.HARNESS),
+    WORKING("working", PetStateCategory.HARNESS),
+    WAITING("waiting", PetStateCategory.HARNESS),
+    DONE("done", PetStateCategory.HARNESS, defaultDurationSeconds = 3.0f),
+    ERROR("error", PetStateCategory.HARNESS),
 
-/**
- * Immutable snapshot pushed to UI layers only on discrete state/mode changes.
- */
-data class PetStateSnapshot(
-    val state: PetState = PetState.IDLE,
-    val behaviorMode: PetBehaviorMode = PetBehaviorMode.STAY_IDLE,
-)
+    // Interaction extension states (3)
+    HELD("held", PetStateCategory.INTERACTION),
+    HAPPY("happy", PetStateCategory.INTERACTION, defaultDurationSeconds = 1.8f),
+    SLEEPY("sleepy", PetStateCategory.INTERACTION),
+    ;
+
+    init {
+        require(defaultDurationSeconds == null || (defaultDurationSeconds.isFinite() && defaultDurationSeconds > 0f)) {
+            "defaultDurationSeconds must be null or finite and positive for $name: $defaultDurationSeconds"
+        }
+    }
+
+    /** True when this state automatically falls back after [defaultDurationSeconds]. */
+    val isTransient: Boolean
+        get() = defaultDurationSeconds != null
+
+    companion object {
+        val HARNESS_STATES: Set<PetState> =
+            entries.filterTo(linkedSetOf()) { it.category == PetStateCategory.HARNESS }
+
+        val INTERACTION_STATES: Set<PetState> =
+            entries.filterTo(linkedSetOf()) { it.category == PetStateCategory.INTERACTION }
+
+        /**
+         * Safely parses a [PetState] from either its protocol [id] or enum [name]
+         * (trimmed, case-insensitive), returning `null` if blank or undefined.
+         */
+        fun fromString(raw: String?): PetState? {
+            val normalized = raw?.trim() ?: return null
+            if (normalized.isEmpty()) return null
+            return entries.firstOrNull {
+                it.id.equals(normalized, ignoreCase = true) || it.name.equals(normalized, ignoreCase = true)
+            }
+        }
+
+        /**
+         * Safely parses a [PetState], falling back to [default] when null, blank, or unknown.
+         */
+        fun fromStringOrDefault(raw: String?, default: PetState = IDLE): PetState =
+            fromString(raw) ?: default
+    }
+}

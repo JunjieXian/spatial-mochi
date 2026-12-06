@@ -1,0 +1,22 @@
+{
+  "name": "LocomotionComponent",
+  "package": "com.sprixel.spatialpet.pet.components",
+  "properties": [
+    {
+      "name": "moveSpeed",
+      "type": "Float",
+      "defaultValue": "0.24"
+    },
+    {
+      "name": "gravity",
+      "type": "Float",
+      "defaultValue": "4.2"
+    },
+    {
+      "name": "gravityEnabled",
+      "type": "Boolean",
+      "defaultValue": "true"
+    }
+  ],
+  "time": 1796524294
+}

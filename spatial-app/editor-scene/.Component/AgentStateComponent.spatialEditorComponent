@@ -1,0 +1,22 @@
+{
+  "name": "AgentStateComponent",
+  "package": "com.sprixel.spatialpet.pet.components",
+  "properties": [
+    {
+      "name": "configPath",
+      "type": "String",
+      "defaultValue": "pets/deepseek.json"
+    },
+    {
+      "name": "initialState",
+      "type": "String",
+      "defaultValue": "IDLE"
+    },
+    {
+      "name": "harnessTool",
+      "type": "String",
+      "defaultValue": ""
+    }
+  ],
+  "time": 1796524296
+}

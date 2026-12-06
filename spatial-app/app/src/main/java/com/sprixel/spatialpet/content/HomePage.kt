@@ -17,22 +17,27 @@ import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import com.pico.spatial.core.ecs.Component
+import com.pico.spatial.core.ecs.Entity
 import com.pico.spatial.core.ecs.System
 import com.pico.spatial.ui.foundation.content.SpatialView
 import com.pico.spatial.ui.foundation.content.orientation
 import com.pico.spatial.ui.foundation.gesture.TargetEntity
 import com.pico.spatial.ui.foundation.gesture.detectSpatialDragGesture
+import com.pico.spatial.ui.foundation.gesture.detectSpatialTapGesture
 import com.pico.spatial.ui.foundation.layout.sizeIn3D
 import com.pico.spatial.ui.geometry.Offset3D
 import com.pico.spatial.ui.layout.positionInWindow3D
 import com.pico.spatial.ui.platform.LocalVolumeViewPointManager
 import com.pico.spatial.ui.platform.ViewPoint
 import com.pico.spatial.ui.platform.VolumeViewPointListener
-import com.sprixel.spatialpet.pet.ecs.PetAgentComponent
-import com.sprixel.spatialpet.pet.ecs.PetBehaviorSystem
+import com.sprixel.spatialpet.pet.components.AgentStateComponent
+import com.sprixel.spatialpet.pet.components.InteractionComponent
+import com.sprixel.spatialpet.pet.components.LocomotionComponent
+import com.sprixel.spatialpet.pet.locomotion.LocomotionSystem
 import com.sprixel.spatialpet.pet.scene.PetModelLoadState
-import com.sprixel.spatialpet.pet.scene.PetSceneController
+import com.sprixel.spatialpet.pet.scene.PetSceneGlue
 import com.sprixel.spatialpet.pet.scene.VolumeLayoutSnapshot
+import com.sprixel.spatialpet.pet.state.AgentStateSystem
 import com.sprixel.spatialpet.ui.PetRetryCapsule
 
 /**
@@ -47,18 +52,22 @@ import com.sprixel.spatialpet.ui.PetRetryCapsule
 fun HomePage() {
     val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
-    val sceneController = remember { PetSceneController() }
     val viewpointManager = LocalVolumeViewPointManager.current
+    val scene = remember(context, coroutineScope, viewpointManager) {
+        PetSceneGlue(context.assets, coroutineScope)
+    }
     val mainHandler = remember { Handler(Looper.getMainLooper()) }
 
     var windowContentLayout by remember { mutableStateOf(VolumeLayoutSnapshot.ZERO) }
     var spatialViewLayout by remember { mutableStateOf(VolumeLayoutSnapshot.ZERO) }
-    var petLoadState by remember { mutableStateOf(sceneController.loadState) }
-
-    DisposableEffect(sceneController, viewpointManager, mainHandler) {
-        Component.register(PetAgentComponent::class.java)
-        System.register(PetBehaviorSystem::class.java)
-        sceneController.updateViewerYawDirectionDegrees(
+    DisposableEffect(scene, viewpointManager, mainHandler) {
+        Component.register(LocomotionComponent::class.java)
+        Component.register(AgentStateComponent::class.java)
+        Component.register(InteractionComponent::class.java)
+        System.register(AgentStateSystem::class.java)
+        System.register(LocomotionSystem::class.java)
+        scene.startRelay()
+        scene.updateViewerYawDegrees(
             viewpointManager.viewpoint.value.orientation.degree,
         )
         val viewpointListener =
@@ -66,22 +75,27 @@ fun HomePage() {
                 override fun onViewpointChanged(viewpoint: ViewPoint) {
                     val targetYawDeg = viewpoint.orientation.degree
                     if (Looper.myLooper() == Looper.getMainLooper()) {
-                        sceneController.updateViewerYawDirectionDegrees(targetYawDeg)
+                        scene.updateViewerYawDegrees(targetYawDeg)
                     } else {
                         mainHandler.post {
-                            sceneController.updateViewerYawDirectionDegrees(targetYawDeg)
+                            scene.updateViewerYawDegrees(targetYawDeg)
                         }
                     }
                 }
             }
         viewpointManager.addViewPointListener(viewpointListener)
         onDispose {
-            mainHandler.removeCallbacksAndMessages(null)
             viewpointManager.removeViewPointListener(viewpointListener)
-            sceneController.clearViewerPose()
-            System.unregister(PetBehaviorSystem::class.java)
-            sceneController.dispose()
-            Component.unregister(PetAgentComponent::class.java)
+            mainHandler.removeCallbacksAndMessages(null)
+            try {
+                scene.dispose()
+            } finally {
+                System.unregister(LocomotionSystem::class.java)
+                System.unregister(AgentStateSystem::class.java)
+                Component.unregister(InteractionComponent::class.java)
+                Component.unregister(AgentStateComponent::class.java)
+                Component.unregister(LocomotionComponent::class.java)
+            }
         }
     }
 
@@ -100,50 +114,43 @@ fun HomePage() {
                     .onGloballyPositioned { coordinates ->
                         spatialViewLayout = coordinates.toVolumeLayoutSnapshot()
                     }
-                    .pointerInput(context, sceneController) {
-                        detectSpatialDragGesture(
-                            context = context,
-                            targetedToEntity = TargetEntity.any { sceneController.ownsHitEntity(it) },
-                            onDragStart = { _, dragValue ->
-                                sceneController.onDragStart(dragValue.targetEntity)
-                            },
-                            onDragEnd = {
-                                sceneController.onDragEnd()
-                            },
-                            onDragCancel = {
-                                sceneController.onDragEnd()
-                            },
-                            onDrag = { dragValue ->
-                                sceneController.onDragDelta(
-                                    hitEntity = dragValue.targetEntity,
-                                    dragAmountPixels = dragValue.dragAmount,
-                                )
-                            },
-                        )
+                    .pointerInput(context, scene) {
+                        detectSpatialTapGesture(
+                            context,
+                            targetedToEntity = TargetEntity.any { scene.interaction.ownsTarget(it) },
+                        ) { tap ->
+                            scene.interaction.handleTouch(tap.targetEntity)
+                        }
+                    }
+                    .pointerInput(context, scene) {
+                        var grabbedEntity: Entity? = null
+                        val finishGrab = {
+                            val target = grabbedEntity
+                            grabbedEntity = null
+                            scene.interaction.handleGrabEnd(target)
+                        }
+                        try {
+                            detectSpatialDragGesture(
+                                context = context,
+                                targetedToEntity = TargetEntity.any { scene.interaction.ownsTarget(it) },
+                                onDragStart = { _, drag ->
+                                    grabbedEntity = drag.targetEntity
+                                    scene.interaction.handleGrabStart(grabbedEntity)
+                                },
+                                onDragEnd = { finishGrab() },
+                                onDragCancel = { finishGrab() },
+                                onDrag = { drag -> scene.moveGrab(grabbedEntity, drag.dragAmount) },
+                            )
+                        } finally {
+                            finishGrab()
+                        }
                     },
-            initial = { content, _ ->
-                sceneController.attach(
-                    content = content,
-                    scope = coroutineScope,
-                    onSnapshotChanged = { _ -> },
-                    onLoadStateChanged = { updatedState: PetModelLoadState, _ ->
-                        petLoadState = updatedState
-                    },
-                )
-            },
-            update = { content, _ ->
-                sceneController.updateBoundsIfNeeded(
-                    content = content,
-                    windowLayout = windowContentLayout,
-                    spatialViewLayout = spatialViewLayout,
-                )
-            },
+            initial = { content, _ -> scene.attach(content) },
+            update = { content, _ -> scene.updateBounds(content, windowContentLayout, spatialViewLayout) },
         )
 
-        if (petLoadState == PetModelLoadState.FAILED) {
-            PetRetryCapsule(
-                onRetryLoad = { sceneController.retryLoad() },
-            )
+        if (scene.loadState == PetModelLoadState.FAILED) {
+            PetRetryCapsule(onRetryLoad = scene::retryLoad)
         }
     }
 }

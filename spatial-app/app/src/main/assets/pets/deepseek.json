@@ -1,0 +1,19 @@
+{
+  "id": "deepseek",
+  "name": "Deepseek",
+  "glbPath": "models/deepseek_pet_toon.glb",
+  "targetHeightMeters": 0.1,
+  "defaultAnimation": "Idle",
+  "defaultHarnessTool": "dsh",
+  "animations": {
+    "idle": "Idle",
+    "thinking": "Thinking",
+    "working": "Walk",
+    "waiting": "Wave",
+    "done": "Wave",
+    "error": "Sleepy",
+    "held": "Held",
+    "happy": "Happy",
+    "sleepy": "Sleepy"
+  }
+}

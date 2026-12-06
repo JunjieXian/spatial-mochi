@@ -8,7 +8,6 @@ import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.hypot
 import kotlin.math.sin
-import kotlin.random.Random
 
 class PetLocomotionMathTest {
     @Test
@@ -129,44 +128,6 @@ class PetLocomotionMathTest {
         assertEquals(bounds.maxX, clamped.x, 1e-5f)
         assertEquals(bounds.minY, clamped.y, 1e-5f)
         assertEquals(bounds.maxZ, clamped.z, 1e-5f)
-    }
-
-    @Test
-    fun pickNextWanderTarget_staysWithinBoundsAndPreservesCustomAnchorPlaneY() {
-        val bounds =
-            PetVolumeBounds(
-                minX = -0.25f,
-                maxX = 0.25f,
-                minY = -0.20f,
-                maxY = 0.10f,
-                minZ = -0.20f,
-                maxZ = 0.20f,
-                floorY = -0.12f,
-            )
-        val rng = Random(42)
-        val customY = 0.04f
-        val anchor = SpatialVec3(0.20f, customY, 0.15f)
-        var current = anchor
-
-        repeat(100) {
-            val next =
-                PetLocomotionMath.pickNextWanderTarget(
-                    anchorCenter = anchor,
-                    currentPosition = current,
-                    bounds = bounds,
-                    wanderRadiusMeters = 0.22f,
-                    minStepDistanceMeters = 0.06f,
-                    random = rng,
-                )
-            assertTrue("x=${next.x} out of bounds", next.x in bounds.minX..bounds.maxX)
-            assertTrue("z=${next.z} out of bounds", next.z in bounds.minZ..bounds.maxZ)
-            assertEquals(customY, next.y, 1e-5f)
-            assertTrue(
-                "target should move away from current position",
-                current.distanceXZ(next) >= 0.05f,
-            )
-            current = next
-        }
     }
 
     @Test

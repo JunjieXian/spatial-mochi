@@ -1,0 +1,8 @@
+{
+  "serverUrl": "ws://10.0.2.2:8765/ws",
+  "enabled": true,
+  "clientId": "pico-spatialpet",
+  "reconnectMinMs": 1000,
+  "reconnectMaxMs": 15000,
+  "pingIntervalMs": 15000
+}

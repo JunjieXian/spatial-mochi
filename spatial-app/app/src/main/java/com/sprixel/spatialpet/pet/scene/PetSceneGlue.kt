@@ -1,0 +1,448 @@
+package com.sprixel.spatialpet.pet.scene
+
+import android.content.res.AssetManager
+import android.os.Handler
+import android.os.Looper
+import android.util.Log
+import androidx.annotation.MainThread
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import com.pico.spatial.core.container.SpatialViewContent
+import com.pico.spatial.core.ecs.CollisionComponent
+import com.pico.spatial.core.ecs.Entity
+import com.pico.spatial.core.ecs.TransformComponent
+import com.pico.spatial.core.ecs.resource.AssetBundle
+import com.pico.spatial.core.math.Vector3
+import com.pico.spatial.ui.geometry.Offset3D
+import com.sprixel.spatialpet.pet.components.AgentStateComponent
+import com.sprixel.spatialpet.pet.components.InteractionComponent
+import com.sprixel.spatialpet.pet.components.LocomotionComponent
+import com.sprixel.spatialpet.pet.interaction.InteractionHandler
+import com.sprixel.spatialpet.pet.interaction.InteractionListener
+import com.sprixel.spatialpet.pet.interaction.InteractionTargetHandle
+import com.sprixel.spatialpet.pet.locomotion.EditorSurfaceHeightQuery
+import com.sprixel.spatialpet.pet.locomotion.LocomotionSystem
+import com.sprixel.spatialpet.pet.locomotion.PetVolumeBounds
+import com.sprixel.spatialpet.pet.locomotion.SpatialVec3
+import com.sprixel.spatialpet.pet.network.PetRelaySyncBridge
+import com.sprixel.spatialpet.pet.network.RelayConfig
+import com.sprixel.spatialpet.pet.network.RelayPetBinding
+import com.sprixel.spatialpet.pet.network.RelayWebSocketClient
+import com.sprixel.spatialpet.pet.network.resolveBoundTool
+import com.sprixel.spatialpet.pet.state.AgentStateSystem
+import com.sprixel.spatialpet.pet.state.PetState
+import com.sprixel.spatialpet.pet.state.loadEntityWithRollbackSafety
+import java.io.IOException
+import java.util.Properties
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+
+private const val TAG = "SpatialPetScene"
+private const val EDITOR_BUNDLE_URI = "asset://scenes/editor-scene.bundle"
+private const val EDITOR_SCENE_KEY = "Default"
+private const val EDITOR_VOLUME_SNAPSHOT = "scenes/editor-container-size.properties"
+private const val METERS_PER_EDITOR_DP = 0.0008f
+
+internal fun <T> walkEditorScene(root: T, children: (T) -> Iterable<T>): Sequence<T> = sequence {
+    yield(root)
+    for (child in children(root)) yieldAll(walkEditorScene(child, children))
+}
+
+internal fun <T> findEditorPetProxies(entities: Iterable<T>, hasAgentState: (T) -> Boolean): List<T> =
+    entities.filter(hasAgentState)
+
+@MainThread
+internal class PetSceneGlue(
+    private val assets: AssetManager,
+    private val scope: CoroutineScope,
+) {
+    var loadState by mutableStateOf(PetModelLoadState.LOADING)
+        private set
+
+    private var loader = newLoader()
+    private val loadMutex = Mutex()
+    private val agent = AgentStateSystem()
+    private val editorVolume = loadEditorVolume()
+    private var layouts = VolumeBoundsCacheTracker()
+    private var content: SpatialViewContent? = null
+    private var loadedScene: LoadedEditorScene? = null
+    private var viewerYawRadians = 0f
+    private var disposed = false
+
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private val relayConfig = RelayConfig.loadFromAssets(assets)
+    private val relayBridge = PetRelaySyncBridge<Entity>(
+        clientId = relayConfig.clientId,
+        sendText = { text -> relayClient.sendText(text) },
+        applyRemoteState = { entity, state ->
+            if (!disposed) {
+                agent.applyRemoteState(entity, state)
+            }
+        },
+        dispatchToMain = { block ->
+            if (Looper.myLooper() == Looper.getMainLooper()) {
+                if (!disposed) block()
+            } else {
+                mainHandler.post { if (!disposed) block() }
+            }
+        },
+        logger = { message -> Log.i(TAG, message) },
+    )
+    private val relayClient: RelayWebSocketClient = RelayWebSocketClient(
+        config = relayConfig,
+        scope = scope,
+        onOpen = { relayBridge.onConnected() },
+        onDisconnected = { relayBridge.onDisconnected() },
+        onTextMessage = { text -> relayBridge.onRawMessage(text) },
+        logger = { message -> Log.i(TAG, message) },
+    )
+
+    private val routes = PetGestureRoutes(
+        requestState = agent::requestState,
+        begin = LocomotionSystem::beginExternalControl,
+        move = LocomotionSystem::applyExternalDelta,
+        end = LocomotionSystem::endExternalControl,
+        beginHold = agent::beginHold,
+        releaseHold = agent::releaseHold,
+    )
+    val interaction = InteractionHandler(object : InteractionListener {
+        override fun onTouch(entity: Entity, rapidTapCount: Int) = routes.touch(entity, rapidTapCount)
+
+        override fun onGrabStart(entity: Entity) = routes.grabStart(entity)
+
+        override fun onGrabMove(entity: Entity, deltaMeters: SpatialVec3) {
+            val view = content ?: return
+            val origin = view.localSpatialCoordinateSpace.origin
+            val parent = entity.getParent()
+            val end = origin.convertPositionTo(Vector3(deltaMeters.x, deltaMeters.y, deltaMeters.z), parent)
+            val start = origin.convertPositionTo(Vector3.ZERO, parent)
+            routes.grabMove(entity, SpatialVec3(end.x - start.x, end.y - start.y, end.z - start.z))
+        }
+
+        override fun onGrabEnd(entity: Entity) {
+            if (loadedScene != null) routes.grabEnd(entity)
+        }
+    })
+
+    fun startRelay() {
+        if (disposed) return
+        relayClient.connect()
+    }
+
+    fun attach(view: SpatialViewContent) {
+        if (view === content || disposed) return
+        loader.close()
+        releaseLoadedScene()
+        content = view
+        layouts = VolumeBoundsCacheTracker()
+        loader = newLoader()
+        load(view)
+    }
+
+    fun retryLoad() {
+        val view = content ?: return
+        if (loadState == PetModelLoadState.FAILED) load(view)
+    }
+
+    private fun newLoader() = PetLoadCoordinator(scope) { loadState = it }
+
+    private fun load(view: SpatialViewContent) {
+        loader.start(
+            onFailure = { error ->
+                releaseLoadedScene()
+                Log.w(TAG, "Editor scene or pet load failed.", error)
+            },
+        ) {
+            releaseLoadedScene()
+            // A replacement view waits for any cancelled native load to finish its rollback.
+            loadMutex.withLock { loadScene(view) }
+        }
+    }
+
+    private suspend fun loadScene(view: SpatialViewContent) {
+        // Each attempt owns its assets until it can publish a fully prepared scene.
+        val attempt = LoadedEditorScene(view)
+        try {
+            val bundle = withContext(NonCancellable) {
+                withContext(Dispatchers.IO) { AssetBundle.load(EDITOR_BUNDLE_URI) }.also {
+                    attempt.bundle = it
+                }
+            }
+            currentCoroutineContext().ensureActive()
+            val root = loadEntityWithRollbackSafety(
+                loadEntity = { bundle.loadModelSuspend(EDITOR_SCENE_KEY) },
+                trackEntity = { attempt.root = it },
+            )
+
+            val authoredEntities = walkEditorScene(root) { it.getChildren().asList() }.toList()
+            authoredEntities.forEach(::logEntity)
+            val proxies = findEditorPetProxies(authoredEntities) {
+                it.components[AgentStateComponent::class.java] != null
+            }
+            val proxySet = proxies.toHashSet()
+            val colliders = authoredEntities.filterTo(mutableSetOf()) { entity ->
+                entity.components[CollisionComponent::class.java] != null &&
+                    generateSequence(entity) { it.getParent() }.none { it in proxySet }
+            }
+
+            for (proxy in proxies) {
+                val visual = agent.loadPet(proxy, assets) { refreshLookDirection(proxy) }
+                val size = visual.normalizedHalfExtents
+                val componentTool = proxy.components[AgentStateComponent::class.java]?.harnessTool
+                val resolvedTool = resolveBoundTool(componentTool, visual.defaultHarnessTool)
+                val pet = BoundPet(
+                    entity = proxy,
+                    petId = visual.petId,
+                    harnessTool = resolvedTool,
+                    halfExtents = SpatialVec3(size.x, size.y, size.z),
+                    surfaceQuery = EditorSurfaceHeightQuery(proxy, colliders),
+                )
+                attempt.pets.add(pet)
+                if (proxy.components[InteractionComponent::class.java] != null) {
+                    pet.target = interaction.attachInteractable(proxy, pet.halfExtents, SpatialVec3(y = size.y))
+                }
+            }
+
+            currentCoroutineContext().ensureActive()
+            view.addEntity(root)
+            applyBounds(attempt)
+            relayBridge.updateBindings(
+                attempt.pets.map { pet ->
+                    RelayPetBinding(
+                        pet = pet.entity,
+                        petId = pet.petId,
+                        tool = pet.harnessTool,
+                    )
+                },
+            )
+            loadedScene = attempt
+            Log.i(
+                TAG,
+                "Editor scene '$EDITOR_SCENE_KEY' ready with ${proxies.size} pet(s) " +
+                    "and ${colliders.size} authored support collider(s).",
+            )
+        } catch (error: Throwable) {
+            releaseScene(attempt)
+            throw error
+        }
+    }
+
+    fun updateBounds(
+        view: SpatialViewContent,
+        windowLayout: VolumeLayoutSnapshot,
+        viewLayout: VolumeLayoutSnapshot,
+    ) {
+        if (disposed) return
+        // SpatialView can replace the native view while its Compose state retains the initial flag.
+        if (content !== view) attach(view)
+        layouts.updateLayouts(windowLayout, viewLayout)
+        val scene = loadedScene ?: return
+        if (layouts.pendingKeyIfDirty() != null) applyBounds(scene)
+    }
+
+    private fun loadEditorVolume(): VolumeRegionMeters? {
+        try {
+            val properties = Properties()
+            assets.open(EDITOR_VOLUME_SNAPSHOT).use(properties::load)
+            val unit = properties.getProperty("unitType")
+            if (unit != "Meter" && unit != "DevicePoint" && unit != "Dp") {
+                throw IOException("Unsupported Editor volume unitType: $unit")
+            }
+
+            // Both Editor display units are stored as raw dp. The view will measure its own bounds.
+            fun halfExtent(axis: String): Float {
+                val dp = properties.getProperty(axis)?.toFloatOrNull()
+                if (dp == null || !dp.isFinite() || dp <= 0f) {
+                    throw IOException("Invalid Editor volume dimension: $axis")
+                }
+                return dp * METERS_PER_EDITOR_DP * 0.5f
+            }
+
+            val half = SpatialVec3(halfExtent("x"), halfExtent("y"), halfExtent("z"))
+            return VolumeRegionMeters(SpatialVec3(-half.x, -half.y, -half.z), half)
+        } catch (error: IOException) {
+            Log.w(TAG, "Editor volume snapshot unavailable. Waiting for measured bounds.", error)
+            return null
+        }
+    }
+
+    private fun applyBounds(scene: LoadedEditorScene) {
+        val key = layouts.pendingKeyIfDirty()
+        val measured = key?.let { scene.view.measureSafeVolumeRegionMeters(it.windowLayout) }
+        val firstMeasurement = layouts.lastAppliedKey == null
+        val region = measured ?: editorVolume.takeIf { firstMeasurement } ?: return
+        var logMeasuredBounds = measured != null && firstMeasurement
+        val origin = scene.view.localSpatialCoordinateSpace.origin
+        for (pet in scene.pets) {
+            val entity = pet.entity
+            if (entity.components[LocomotionComponent::class.java] == null) continue
+            val parent = entity.getParent()
+            val corners = region.corners().map { origin.convertPositionTo(Vector3(it.x, it.y, it.z), parent) }
+            val min = SpatialVec3(corners.minOf { it.x }, corners.minOf { it.y }, corners.minOf { it.z })
+            val max = SpatialVec3(corners.maxOf { it.x }, corners.maxOf { it.y }, corners.maxOf { it.z })
+            val bounds = PetVolumeBounds.fromMeasuredVolume(
+                volumeMin = min,
+                volumeMax = max,
+                petHalfWidth = pet.halfExtents.x,
+                petHeight = pet.halfExtents.y * 2f,
+                petHalfDepth = pet.halfExtents.z,
+                marginMeters = 0.001f,
+                horizontalAnimPaddingMeters = 0.005f,
+                verticalTopAnimPaddingMeters = 0.01f,
+            )
+            LocomotionSystem.setBounds(entity, bounds, pet.surfaceQuery)
+            if (logMeasuredBounds) {
+                Log.i(TAG, "measuredVolumeMinY=${min.y} m, floorY=${bounds.floorY} m, maxY=${bounds.maxY} m")
+                logMeasuredBounds = false
+            }
+            refreshLookDirection(entity)
+        }
+        if (measured != null) layouts.markApplied(key)
+    }
+
+    fun updateViewerYawDegrees(yawDegrees: Float) {
+        if (disposed || !yawDegrees.isFinite()) return
+        viewerYawRadians = Math.toRadians(yawDegrees.toDouble()).toFloat()
+        loadedScene?.pets?.forEach { refreshLookDirection(it.entity) }
+    }
+
+    private fun refreshLookDirection(entity: Entity) {
+        if (agent.getState(entity) == PetState.IDLE) {
+            LocomotionSystem.setLookAtYaw(entity, viewerYawRadians)
+        } else {
+            LocomotionSystem.clearLookAtYaw(entity)
+        }
+    }
+
+    fun moveGrab(entity: Entity?, deltaPixels: Offset3D) {
+        val view = content ?: return
+        interaction.handleGrabMove(entity, deltaPixels, view)
+    }
+
+    fun dispose() {
+        disposed = true
+        relayClient.close()
+        mainHandler.removeCallbacksAndMessages(null)
+        loader.close()
+        releaseLoadedScene()
+        content = null
+    }
+
+    private fun releaseLoadedScene() {
+        relayBridge.clearBindings()
+        val scene = loadedScene ?: return
+        loadedScene = null
+        releaseScene(scene)
+    }
+
+    private fun releaseScene(scene: LoadedEditorScene) {
+        for (pet in scene.pets) {
+            pet.target?.close()
+            agent.unloadPet(pet.entity)
+            LocomotionSystem.removeEntity(pet.entity)
+        }
+        scene.root?.let { root ->
+            runCatching { scene.view.removeEntity(root) }
+            runCatching { root.destroy(true) }
+        }
+        scene.bundle?.let { bundle ->
+            runCatching { bundle.releaseModel(EDITOR_SCENE_KEY) }
+            runCatching { bundle.close() }
+        }
+    }
+
+    private fun logEntity(entity: Entity) {
+        val components = entity.components
+        val pos = components[TransformComponent::class.java]?.position
+        val names = components.joinToString { it.javaClass.simpleName }
+        Log.i(TAG, "SceneTree '${entity.getName()}' parent='${entity.getParent()?.getName()}' local=$pos components=[$names]")
+    }
+
+    private class LoadedEditorScene(val view: SpatialViewContent) {
+        var bundle: AssetBundle? = null
+        var root: Entity? = null
+        val pets = mutableListOf<BoundPet>()
+    }
+
+    private class BoundPet(
+        val entity: Entity,
+        val petId: String,
+        val harnessTool: String,
+        val halfExtents: SpatialVec3,
+        val surfaceQuery: EditorSurfaceHeightQuery,
+        var target: InteractionTargetHandle? = null,
+    )
+}
+
+internal class PetGestureRoutes<T>(
+    private val requestState: (T, PetState) -> Unit,
+    private val begin: (T) -> Unit,
+    private val move: (T, SpatialVec3) -> Unit,
+    private val end: (T) -> Unit,
+    private val beginHold: (T) -> Unit = { entity -> requestState(entity, PetState.HELD) },
+    private val releaseHold: (T) -> Unit = { entity -> requestState(entity, PetState.IDLE) },
+) {
+    fun touch(entity: T, count: Int) = requestState(entity, PetState.HAPPY)
+
+    fun grabStart(entity: T) {
+        begin(entity)
+        beginHold(entity)
+    }
+
+    fun grabMove(entity: T, delta: SpatialVec3) = move(entity, delta)
+
+    fun grabEnd(entity: T) {
+        end(entity)
+        releaseHold(entity)
+    }
+}
+
+internal enum class PetModelLoadState { LOADING, READY, FAILED }
+
+/** Owns the one in-flight load. A cancelled attempt can retry while its window is live. */
+@MainThread
+internal class PetLoadCoordinator(
+    private val scope: CoroutineScope,
+    private val onStateChanged: (PetModelLoadState) -> Unit,
+) {
+    var closed = false
+        private set
+    private var job: Job? = null
+    private var ready = false
+
+    fun start(onFailure: (Throwable) -> Unit, load: suspend () -> Unit) {
+        if (closed || ready || job?.isActive == true || !scope.isActive) return
+        onStateChanged(PetModelLoadState.LOADING)
+        job = scope.launch {
+            try {
+                load()
+                ensureActive()
+                ready = true
+                onStateChanged(PetModelLoadState.READY)
+            } catch (error: Exception) {
+                if (!closed && scope.isActive) {
+                    onFailure(error)
+                    onStateChanged(PetModelLoadState.FAILED)
+                }
+                if (error is CancellationException) throw error
+            }
+        }
+    }
+
+    fun close() {
+        closed = true
+        job?.cancel()
+        job = null
+    }
+}

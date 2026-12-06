@@ -40,7 +40,7 @@ pico-cli interact route --device <serial> --project <app-project> \
 For development, authoring, audit, unknown targets or arguments, ambiguity, or runtime failure, read `./PICO-SPATIAL-AGENTIC-TOOLS.AGENTS.md` for the full PICO Spatial plugin guidance.
 <!-- pico-cli:plugin-context:pico-spatial-agentic-tools:end -->
 
-## SpatialPet Project Notes (V1 Implemented)
+## SpatialPet Project Notes
 
 ### Repository Layout
 
@@ -50,36 +50,45 @@ For development, authoring, audit, unknown targets or arguments, ambiguity, or r
 - PICO CLI manages `.agents/`, `.pico-env.json`, and the platform guidance at the repository root.
 
 ### Current State
-- **App**: `SpatialPet` (Kotlin + Jetpack Compose + PICO Spatial SDK BOM `6.3.4`, V1 spatial interaction complete).
-- **Default Space Mode**: **Shared Space Volumetric** (`DefaultWindowContainer` + `Form.Volumetric`, `960x720x960 dp`, `materialbackground = 0`, `captionbar = 1` auto-hide, no Full Space `Stage`).
+- **App**: `SpatialPet` (Kotlin + Jetpack Compose + PICO Spatial SDK BOM `6.3.4`) loads the Deepseek toon GLB and supports taps and pinch-drag in Shared Space.
+- **Default Space Mode**: **Shared Space Volumetric** (`DefaultWindowContainer` + `Form.Volumetric`, `materialbackground = 0`, `volumebasepanel = 1`, `captionbar = 1` auto-hide, no Full Space `Stage`). Gradle synchronizes the container size and unit from `spatial-app/editor-scene/UserSettings/EditorContainerSettings.json` at build time and uses `app/src/main/assets/scenes/editor-container-size.properties` inside `spatial-app` as its last valid snapshot for builds without usable Editor settings. The Editor stores `volumeSize` in dp at 1250 dp per meter. Gradle converts the values to meters for `Meter` and writes integer dp for `DevicePoint` or `Dp`. SpatialPet uses the raw snapshot values at the same scale until the view reports measured bounds.
 - **Package / Application ID**: `com.sprixel.spatialpet`.
 - **Existing Assets**: `AssetsRef/` and `docs/prd.md` are preserved untouched.
 
-### Architecture Overview (Ready for V2/V3)
-- **State Machine (`pet/state/`)**: `PetState` (`IDLE`, `WANDER`, `HELD` active in V1; `HAPPY`, `SHY`, `THINKING`, `SLEEPY` reserved for V2/V3), `PetBehaviorMode`, `PetStateEvent` (including `ExternalStateRequested` hook), and `PetStateMachine`.
-- **Locomotion & Bounds (`pet/locomotion/`)**: Pure Kotlin right-handed meter math (`SpatialVec3`, `PetVolumeBounds`, `PetLocomotionMath`, `PetLocomotionController`) for XZ horizontal wandering, volume clipping prevention, smooth shortest-arc yaw turning, breathing/waddle motion, and drag-and-drop anchor updating.
-- **Model Provider Strategy (`pet/model/`)**: `PetModelProvider` & `PetModelHandle` decouple avatar construction from interaction/locomotion. V1 provides `WhiteBoxPetModelProvider` (deduplicated primitive chibi blue-whale whitebox with `CollisionComponent`, `InteractableComponent`, `HoverEffectComponent`, and held-state emissive feedback); V2 can add `GlbPetModelProvider("asset://whale_maid_toon.glb")` without changing behavior code.
-- **ECS Runtime (`pet/ecs/`)**: `PetAgentComponent` + `PetBehaviorSystem` drive per-frame `@MainThread` 3D transforms with edge-triggered UI state publishing (no per-frame Compose recomposition).
-- **Scene & Drag Wiring (`pet/scene/`)**: `SpatialViewBounds.kt` measures the runtime `SpatialView ∩ WindowContainer` volume via SDK `convertPosition`; `PetSceneController` manages entity lifecycle cleanup and pinch-drag pixel-to-meter delta conversion.
-- **Minimal SpatialUI Capsule (`ui/PetControlBar.kt`)**: Floating bottom `Augment` capsule using `PicoTheme`, `ToggleButton`, and `Button` (zero Material dependencies), with a clean `extraControls` slot reserved for V2 【互动】/【换装】 buttons.
+### ECS Architecture
+
+One pet root owns three independent components in `pet/components/`. Each runtime module reads its own component. `PetSceneGlue` owns the entity lifetime and connects events across the modules.
+
+- `LocomotionComponent` exposes `moveSpeed` (0.24 m/s), `gravity` (4.2 m/s²), and `gravityEnabled` (true). `LocomotionSystem` handles movement targets, bounded drag, gravity, and shortest-arc yaw. `SpatialViewBounds.kt` measures the intersection of the view and window, using a 1 mm floor clearance and a conservative yaw envelope.
+- `AgentStateComponent` exposes `configPath` (`pets/deepseek.json`) and `initialState` (`IDLE`). `AgentStateSystem` loads and normalizes the GLB, selects clips, and returns timed `HAPPY` reactions to the latest remote base state after 1.8 seconds. An uninterrupted remote `DONE` plays `Wave` for 3.0 seconds and returns to `IDLE`. Profiles under `spatial-app/app/src/main/assets/pets/` declare the GLB path, target height, default clip, and per-state clip mappings. Deepseek uses `models/deepseek_pet_toon.glb` at 0.10 m, with `Idle` as the fallback for blank mappings.
+- `InteractionComponent` exposes `touchEnabled` and `grabEnabled` (both true). `InteractionHandler` owns hit registration, the rapid-tap window, grab lifetime, and conversion from view-local pixels to spatial meters.
+- `HomePage` registers the ECS classes and uses separate `pointerInput` blocks for tap and drag. Taps request `HAPPY`. Grab switches to `HELD` and release restores the latest remote base state. Idle pets turn toward the latest viewpoint. `PetRetryCapsule` appears only after load failure.
 
 ### Key Files
-- `spatial-app/app/src/main/AndroidManifest.xml`: Declares `LaunchActivity` and Shared Space Volumetric `WindowContainer` metadata (`style="2"`, `960x720x960 dp`, `materialbackground="0"`).
+- `spatial-app/app/src/main/AndroidManifest.xml`: Declares `LaunchActivity` and Shared Space Volumetric `WindowContainer` metadata (`style="2"`, `materialbackground="0"`, `volumebasepanel="1"`) with Gradle placeholders for the Editor-derived size and unit.
 - `spatial-app/app/src/main/java/com/sprixel/spatialpet/platform/SpatialApplication.kt`: Application entry calling `launch(::mainApp)`.
 - `spatial-app/app/src/main/java/com/sprixel/spatialpet/platform/LaunchActivity.kt`: Extends `SpatialLaunchActivity`.
 - `spatial-app/app/src/main/java/com/sprixel/spatialpet/Main.kt`: Configures `DefaultWindowContainer` wrapped in `PicoTheme { HomePage() }`.
-- `spatial-app/app/src/main/java/com/sprixel/spatialpet/content/HomePage.kt`: Registers `PetAgentComponent` / `PetBehaviorSystem`, hosts `SpatialView` + `detectSpatialDragGesture`, and attaches `PetControlBar`.
+- `spatial-app/app/src/main/java/com/sprixel/spatialpet/content/HomePage.kt`: Registers and unregisters the three components and two systems, hosts the `SpatialView`, and renders the retry capsule.
 - `spatial-app/gradle/libs.versions.toml` and `spatial-app/app/build.gradle.kts` declare the PICO Spatial BOM `6.3.4` (`spatial-core`, `spatial-ui-*`, `spatial-ui-sense`, `spatial-ui-tracking`), AGP `8.13.2`, Kotlin `2.1.20`, and `compileSdk`/`minSdk`/`targetSdk = 35`.
 
 ### SpatialUI-Only Rule (Mandatory)
 - Build **all** 2D UI exclusively with SpatialUI (`com.pico.spatial.ui.design.*`) wrapped in `PicoTheme`, using `PicoTheme.colorScheme` and `PicoTheme.typography`.
 - **Material / Material3 is forbidden**: do not import or add `androidx.compose.material`, `androidx.compose.material3`, `MaterialTheme`, or `Scaffold`.
 
-### Next Evolution Paths (V2 / V3)
-- **V2**: Add `GlbPetModelProvider` loading toon-processed `whale_maid_toon.glb`, add tap/poke recognizers (each in its own `pointerInput` block) driving `HAPPY`/`SHY`/`SLEEPY`, and plug 【互动】/【换装】 into `PetControlBar.extraControls`.
-- **V3**: Connect desktop harness / AI voice dialogue events into `PetLocomotionController.requestExternalState(...)` (`THINKING`, `HAPPY`, etc.).
+### Spatial Editor Component Sync
+
+Run from the repository root after applying the same session-local JDK 21 setup used for Gradle. Keep `--dry-run` to validate the Kotlin declarations and inspect Editor fields. Omit it when explicitly syncing definitions to the Editor project.
+
+```powershell
+foreach ($component in "LocomotionComponent", "AgentStateComponent", "InteractionComponent") {
+    pico-cli editor sync component --component $component --app-root .\spatial-app --editor-project .\spatial-app\editor-scene --dry-run --format json
+}
+```
 
 ### Build, Test, Install, and Run (Windows PowerShell)
+
+For quick local iteration after Spatial Editor exports, double-click `build-and-run.bat` at the repository root (or run `.\build-and-run.bat -NoPause`, optionally with `-WithTests` or `-Device <serial>`). It configures JDK 21 for the session, checks `editor-scene.bundle` and `EditorContainerSettings.json`, builds `assembleDebug`, and hot-installs/launches on an online PICO device or emulator.
 
 From the repository root, set JDK 21 for the current PowerShell session and run Gradle from `spatial-app/`.
 

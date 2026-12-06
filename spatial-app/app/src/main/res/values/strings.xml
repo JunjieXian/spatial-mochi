@@ -1,14 +1,10 @@
 <resources>
     <string name="app_name">SpatialPet</string>
     <string name="pet_state_idle">待机</string>
-    <string name="pet_state_wander">闲逛</string>
     <string name="pet_state_held">提拎中</string>
     <string name="pet_state_happy">开心</string>
-    <string name="pet_state_shy">害羞</string>
     <string name="pet_state_thinking">思考</string>
     <string name="pet_state_sleepy">打盹</string>
-    <string name="pet_action_wander_on">闲逛中</string>
-    <string name="pet_action_wander_off">去闲逛</string>
     <string name="pet_action_reset">回中</string>
     <string name="pet_load_failed">加载失败</string>
     <string name="pet_action_retry">重试</string>

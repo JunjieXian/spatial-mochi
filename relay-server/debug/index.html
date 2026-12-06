@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>SpatialPet Relay · 调试台</title>
+  <link rel="stylesheet" href="/debug/style.css">
+  <script type="module" src="/debug/app.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="shell topbar-inner">
+      <div>
+        <p class="brand">SpatialPet Relay</p>
+        <h1>中转调试台</h1>
+      </div>
+      <div class="connection" aria-live="polite">
+        <span id="connection" class="pill">连接中</span>
+        <span>PICO 客户端 <strong id="client-count">—</strong></span>
+      </div>
+      <ul id="bindings" class="bindings" aria-label="客户端桌宠绑定"></ul>
+    </div>
+  </header>
+
+  <main class="shell">
+    <section aria-labelledby="tools-title">
+      <div class="section-header">
+        <h2 id="tools-title">工具状态</h2>
+        <form id="add-tool" class="add-tool">
+          <input name="tool" aria-label="自定义 Tool ID" placeholder="例如 cursor" required>
+          <button type="submit">新增自定义 Tool</button>
+        </form>
+      </div>
+      <p id="add-feedback" class="feedback" role="status" hidden></p>
+      <div id="cards" class="cards"></div>
+    </section>
+
+    <section class="stream" aria-labelledby="stream-title">
+      <div class="section-header">
+        <h2 id="stream-title">实时事件流</h2>
+        <button id="clear-events" type="button">清空</button>
+      </div>
+      <p id="empty-stream" class="muted">等待 WebSocket 消息…</p>
+      <ol id="events" role="log" aria-labelledby="stream-title"></ol>
+    </section>
+  </main>
+
+  <template id="card-template">
+    <article class="card">
+      <header class="card-header">
+        <div>
+          <h3></h3>
+          <code class="tool-id"></code>
+        </div>
+        <span class="pill current-state">未上报</span>
+      </header>
+      <label class="detail">
+        Detail（可选）
+        <input type="text" placeholder="附带说明">
+      </label>
+      <p class="muted status-detail" hidden></p>
+      <div class="state-groups"></div>
+      <fieldset>
+        <legend>模拟原生 Hook</legend>
+        <div class="hook-buttons"></div>
+      </fieldset>
+      <p class="feedback" role="status" hidden></p>
+    </article>
+  </template>
+</body>
+</html>
