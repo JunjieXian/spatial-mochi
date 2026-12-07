@@ -6,8 +6,17 @@
   "engines": {
     "node": "24.x"
   },
+  "bin": {
+    "spatialpet-relay": "./bin/spatialpet-relay.mjs"
+  },
   "scripts": {
+    "setup": "node ./bin/spatialpet-relay.mjs setup",
     "start": "node src/index.js",
+    "start:daemon": "node ./bin/spatialpet-relay.mjs start --daemon",
+    "stop": "node ./bin/spatialpet-relay.mjs stop",
+    "status": "node ./bin/spatialpet-relay.mjs status",
+    "doctor": "node ./bin/spatialpet-relay.mjs doctor",
+    "uninstall": "node ./bin/spatialpet-relay.mjs uninstall",
     "test": "node --test"
   },
   "dependencies": {

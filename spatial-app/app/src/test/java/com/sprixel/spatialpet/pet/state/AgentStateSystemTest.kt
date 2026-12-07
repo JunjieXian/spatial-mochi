@@ -1,5 +1,6 @@
 package com.sprixel.spatialpet.pet.state
 
+import com.pico.spatial.core.ecs.animation.AnimationTransitionMode
 import com.sprixel.spatialpet.pet.config.PetProfileConfig
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
@@ -188,53 +189,274 @@ class AgentStateSystemTest {
     }
 
     @Test
+    fun resolveTransitionDurationSeconds_returnsZeroInitiallyAndSelectsSnappyOrSmoothDurations() {
+        for (state in PetState.entries) {
+            assertEquals(
+                "Initial playback for $state must not cross-fade",
+                0f,
+                resolveTransitionDurationSeconds(toState = state, hasActiveClip = false),
+                1e-6f,
+            )
+        }
+
+        assertEquals(
+            INTERACTIVE_TRANSITION_DURATION_SECONDS,
+            resolveTransitionDurationSeconds(toState = PetState.HELD, hasActiveClip = true),
+            1e-6f,
+        )
+        assertEquals(
+            INTERACTIVE_TRANSITION_DURATION_SECONDS,
+            resolveTransitionDurationSeconds(toState = PetState.HAPPY, hasActiveClip = true),
+            1e-6f,
+        )
+
+        for (state in listOf(
+            PetState.IDLE,
+            PetState.THINKING,
+            PetState.WORKING,
+            PetState.WAITING,
+            PetState.DONE,
+            PetState.ERROR,
+            PetState.SLEEPY,
+        )) {
+            assertEquals(
+                "Expected smooth standard transition for $state",
+                STANDARD_TRANSITION_DURATION_SECONDS,
+                resolveTransitionDurationSeconds(toState = state, hasActiveClip = true),
+                1e-6f,
+            )
+        }
+    }
+
+    @Test
+    fun buildAnimationPlayConfig_usesCrossfadeForPositiveDurationAndDefaultForZeroOrInvalid() {
+        for (nonPositiveOrInvalid in listOf(0f, -0.5f, Float.NaN, Float.POSITIVE_INFINITY)) {
+            val immediate = buildAnimationPlayConfig(nonPositiveOrInvalid)
+            assertEquals(0f, immediate.transitionDuration, 1e-6f)
+            assertEquals(AnimationTransitionMode.DEFAULT, immediate.transitionMode)
+        }
+
+        val interactive = buildAnimationPlayConfig(INTERACTIVE_TRANSITION_DURATION_SECONDS)
+        assertEquals(INTERACTIVE_TRANSITION_DURATION_SECONDS, interactive.transitionDuration, 1e-6f)
+        assertEquals(AnimationTransitionMode.CROSSFADE, interactive.transitionMode)
+
+        val standard = buildAnimationPlayConfig(STANDARD_TRANSITION_DURATION_SECONDS)
+        assertEquals(STANDARD_TRANSITION_DURATION_SECONDS, standard.transitionDuration, 1e-6f)
+        assertEquals(AnimationTransitionMode.CROSSFADE, standard.transitionMode)
+    }
+
+    @Test
     fun clipPlaybackTracker_doesNotRestartWhenResolvedClipIsUnchanged() {
         data class FakeController(
             val clipName: String,
-            var closed: Boolean = false,
+            var stopCount: Int = 0,
+            var closeCount: Int = 0,
         )
 
         val stateMachine = PetAnimationStateMachine(initialState = PetState.IDLE)
         val availableClips = linkedSetOf("Idle", "Happy_Bounce")
-        val startedClips = mutableListOf<String>()
+        val startedCalls = mutableListOf<Pair<String, Float>>()
         val closedControllers = mutableListOf<FakeController>()
 
         val tracker =
             ClipPlaybackTracker<FakeController>(
                 stopAndClose = { controller ->
-                    controller.closed = true
+                    controller.stopCount += 1
+                    controller.closeCount += 1
                     closedControllers.add(controller)
                 },
-                startPlayback = { clipName ->
-                    startedClips.add(clipName)
+                closeRetiring = { controller ->
+                    controller.closeCount += 1
+                    closedControllers.add(controller)
+                },
+                startPlayback = { clipName, transitionDuration ->
+                    startedCalls.add(clipName to transitionDuration)
                     listOf(FakeController(clipName))
                 },
             )
 
-        // Initial IDLE playback
+        // Initial IDLE playback uses 0f transition
         val initialTarget = stateMachine.resolveTargetClip(sampleConfig, availableClips)
-        assertTrue(tracker.syncToClip(initialTarget))
-        assertEquals(listOf("Idle"), startedClips)
+        val initialDuration =
+            resolveTransitionDurationSeconds(
+                toState = stateMachine.currentState,
+                hasActiveClip = tracker.activeClipName != null,
+            )
+        assertTrue(tracker.syncToClip(initialTarget, initialDuration))
+        assertEquals(listOf("Idle" to 0f), startedCalls)
         assertTrue(closedControllers.isEmpty())
 
         // Transition IDLE -> HELD (also resolves to "Idle"): must NOT stop or restart playback
         stateMachine.beginHold()
         val heldTarget = stateMachine.resolveTargetClip(sampleConfig, availableClips)
         assertEquals("Idle", heldTarget)
-        assertFalse(tracker.syncToClip(heldTarget))
-        assertEquals(listOf("Idle"), startedClips)
+        assertFalse(
+            tracker.syncToClip(
+                heldTarget,
+                resolveTransitionDurationSeconds(stateMachine.currentState, hasActiveClip = true),
+            ),
+        )
+        assertEquals(listOf("Idle" to 0f), startedCalls)
         assertTrue(closedControllers.isEmpty())
 
-        // Release HELD and transition -> HAPPY (resolves to "Happy_Bounce"): MUST close old and play new clip
+        // Release HELD and transition -> HAPPY (resolves to "Happy_Bounce"): cross-fades without pre-stopping Idle
         stateMachine.releaseHold()
         stateMachine.transitionTo(PetState.HAPPY)
         val happyTarget = stateMachine.resolveTargetClip(sampleConfig, availableClips)
         assertEquals("Happy_Bounce", happyTarget)
-        assertTrue(tracker.syncToClip(happyTarget))
-        assertEquals(listOf("Idle", "Happy_Bounce"), startedClips)
+        assertTrue(
+            tracker.syncToClip(
+                happyTarget,
+                resolveTransitionDurationSeconds(stateMachine.currentState, hasActiveClip = true),
+            ),
+        )
+        assertEquals(
+            listOf("Idle" to 0f, "Happy_Bounce" to INTERACTIVE_TRANSITION_DURATION_SECONDS),
+            startedCalls,
+        )
+        // Outgoing "Idle" controller stays alive during the cross-fade grace window and is never stop()-ped
+        assertTrue(closedControllers.isEmpty())
+        assertEquals(1, tracker.retiringControllerCount)
+
+        // Advance past cross-fade duration + close margin -> outgoing controller closes cleanly
+        tracker.advanceTimers(INTERACTIVE_TRANSITION_DURATION_SECONDS + 0.06f)
         assertEquals(1, closedControllers.size)
-        assertEquals("Idle", closedControllers.single().clipName)
-        assertTrue(closedControllers.single().closed)
+        val retiredIdle = closedControllers.single()
+        assertEquals("Idle", retiredIdle.clipName)
+        assertEquals(0, retiredIdle.stopCount)
+        assertEquals(1, retiredIdle.closeCount)
+        assertEquals(0, tracker.retiringControllerCount)
+    }
+
+    @Test
+    fun clipPlaybackTracker_startsNewClipBeforeRetiringOldAndKeepsPoseAliveDuringCrossFade() {
+        data class FakeController(
+            val clipName: String,
+            var stopCount: Int = 0,
+            var closeCount: Int = 0,
+        )
+
+        val events = mutableListOf<String>()
+        val controllers = mutableListOf<FakeController>()
+        val tracker =
+            ClipPlaybackTracker<FakeController>(
+                stopAndClose = { controller ->
+                    controller.stopCount += 1
+                    controller.closeCount += 1
+                    events.add("stopAndClose:${controller.clipName}")
+                },
+                closeRetiring = { controller ->
+                    controller.closeCount += 1
+                    events.add("closeRetiring:${controller.clipName}")
+                },
+                startPlayback = { clipName, transitionDuration ->
+                    events.add("start:$clipName:$transitionDuration")
+                    FakeController(clipName).also(controllers::add).let(::listOf)
+                },
+                closeMarginSeconds = 0.05f,
+            )
+
+        assertTrue(tracker.syncToClip("Idle", transitionDurationSeconds = 0.25f))
+        assertEquals(listOf("start:Idle:0.0"), events)
+
+        assertTrue(tracker.syncToClip("Walk", transitionDurationSeconds = 0.25f))
+        // New clip starts immediately without stopping "Idle" first
+        assertEquals(listOf("start:Idle:0.0", "start:Walk:0.25"), events)
+        assertEquals(0, controllers[0].stopCount)
+        assertEquals(0, controllers[0].closeCount)
+
+        // Invalid or partial dt advances must not close retiring controller prematurely
+        tracker.advanceTimers(Float.NaN)
+        tracker.advanceTimers(-0.1f)
+        tracker.advanceTimers(0.25f)
+        assertEquals(0, controllers[0].closeCount)
+        assertEquals(1, tracker.retiringControllerCount)
+
+        // Crossing 0.25f + 0.05f closes the retiring controller once without calling stop()
+        tracker.advanceTimers(0.06f)
+        assertEquals(0, controllers[0].stopCount)
+        assertEquals(1, controllers[0].closeCount)
+        assertEquals(0, tracker.retiringControllerCount)
+        assertEquals(listOf("start:Idle:0.0", "start:Walk:0.25", "closeRetiring:Idle"), events)
+    }
+
+    @Test
+    fun clipPlaybackTracker_rapidSwitchesAndStopAllReleaseAllHandlesWithoutDuplicateClose() {
+        data class FakeController(
+            val clipName: String,
+            var stopCount: Int = 0,
+            var closeCount: Int = 0,
+        )
+
+        val created = mutableListOf<FakeController>()
+        val tracker =
+            ClipPlaybackTracker<FakeController>(
+                stopAndClose = { controller ->
+                    controller.stopCount += 1
+                    controller.closeCount += 1
+                },
+                closeRetiring = { controller ->
+                    controller.closeCount += 1
+                },
+                startPlayback = { clipName, _ ->
+                    FakeController(clipName).also(created::add).let(::listOf)
+                },
+                maxRetiringBatches = 3,
+            )
+
+        // 5 clips -> 1 active + 4 retired -> oldest 1 evicted when batch count exceeds 3
+        val sequence = listOf("Idle", "Thinking", "Walk", "Wave", "Happy")
+        for (clip in sequence) {
+            assertTrue(tracker.syncToClip(clip, transitionDurationSeconds = 0.25f))
+        }
+
+        assertEquals("Happy", tracker.activeClipName)
+        assertEquals(1, tracker.activeControllerCount)
+        assertEquals(3, tracker.retiringControllerCount)
+        assertEquals(1, created[0].closeCount)
+        assertEquals(0, created[0].stopCount)
+        for (index in 1..4) {
+            assertEquals(0, created[index].closeCount)
+        }
+
+        // Unloading stops & closes active + all remaining retiring controllers once each
+        tracker.stopAll()
+        assertNull(tracker.activeClipName)
+        assertEquals(0, tracker.activeControllerCount)
+        assertEquals(0, tracker.retiringControllerCount)
+
+        for (controller in created) {
+            assertEquals("Expected exactly one close for ${controller.clipName}", 1, controller.closeCount)
+        }
+        assertEquals(0, created[0].stopCount)
+        for (index in 1..4) {
+            assertEquals(1, created[index].stopCount)
+        }
+
+        // Subsequent stopAll() is a safe no-op with no double-close
+        tracker.stopAll()
+        for (controller in created) {
+            assertEquals(1, controller.closeCount)
+        }
+    }
+
+    @Test
+    fun clipPlaybackTracker_preservesActiveClipWhenNextClipFailsToStart() {
+        var stoppedCount = 0
+        val tracker =
+            ClipPlaybackTracker<String>(
+                stopAndClose = { stoppedCount += 1 },
+                startPlayback = { clipName, _ ->
+                    if (clipName == "Idle") listOf("ctrl_idle") else emptyList()
+                },
+            )
+
+        assertTrue(tracker.syncToClip("Idle", 0f))
+        assertFalse(tracker.syncToClip("BrokenClip", 0.25f))
+        assertEquals("Idle", tracker.activeClipName)
+        assertEquals(1, tracker.activeControllerCount)
+        assertEquals(0, tracker.retiringControllerCount)
+        assertEquals(0, stoppedCount)
     }
 
     @Test
@@ -246,10 +468,10 @@ class AgentStateSystemTest {
                     closedIds.add(id)
                     if (id == 1) throw IllegalStateException("simulated stop failure")
                 },
-                startPlayback = { listOf(1, 2, 3) },
+                startPlayback = { _, _ -> listOf(1, 2, 3) },
             )
 
-        assertTrue(tracker.syncToClip("Idle"))
+        assertTrue(tracker.syncToClip("Idle", 0f))
         tracker.stopAll()
 
         assertEquals(listOf(1, 2, 3), closedIds)

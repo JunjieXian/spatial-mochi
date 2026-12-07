@@ -8,10 +8,10 @@
   "animations": {
     "idle": "Idle",
     "thinking": "Thinking",
-    "working": "Walk",
-    "waiting": "Wave",
-    "done": "Wave",
-    "error": "Sleepy",
+    "working": "Working",
+    "waiting": "Waiting",
+    "done": "Done",
+    "error": "Error",
     "held": "Held",
     "happy": "Happy",
     "sleepy": "Sleepy"

@@ -8,7 +8,9 @@ import com.pico.spatial.core.ecs.EntityQueryCondition
 import com.pico.spatial.core.ecs.SceneUpdateContext
 import com.pico.spatial.core.ecs.System
 import com.pico.spatial.core.ecs.TransformComponent
+import com.pico.spatial.core.ecs.animation.AnimationPlayConfig
 import com.pico.spatial.core.ecs.animation.AnimationPlaybackController
+import com.pico.spatial.core.ecs.animation.AnimationTransitionMode
 import com.pico.spatial.core.ecs.resource.AnimationResource
 import com.pico.spatial.core.math.EulerAngles
 import com.pico.spatial.core.math.Vector3
@@ -286,36 +288,176 @@ internal fun computeModelNormalization(
     )
 }
 
+internal const val INITIAL_TRANSITION_DURATION_SECONDS: Float = 0f
+internal const val INTERACTIVE_TRANSITION_DURATION_SECONDS: Float = 0.15f
+internal const val STANDARD_TRANSITION_DURATION_SECONDS: Float = 0.25f
+
 /**
- * Tracks the currently playing clip name and prevents redundant controller restart when a new
- * state resolves to the exact same NLA clip name.
+ * Computes the Cross-Fade transition duration in seconds for entering [toState].
+ *
+ * Initial playback uses `0f` (no outgoing pose to blend from). High-responsiveness interaction
+ * states ([PetState.HELD], [PetState.HAPPY]) use a snappier `0.15f` blend, while regular state
+ * transitions and returns to [PetState.IDLE] use a smooth `0.25f` blend.
+ */
+internal fun resolveTransitionDurationSeconds(
+    toState: PetState,
+    hasActiveClip: Boolean,
+): Float {
+    if (!hasActiveClip) return INITIAL_TRANSITION_DURATION_SECONDS
+    return when (toState) {
+        PetState.HELD, PetState.HAPPY -> INTERACTIVE_TRANSITION_DURATION_SECONDS
+        else -> STANDARD_TRANSITION_DURATION_SECONDS
+    }
+}
+
+/**
+ * Builds an [AnimationPlayConfig] using [AnimationTransitionMode.CROSSFADE] when
+ * [transitionDurationSeconds] is finite and positive, or immediate [AnimationTransitionMode.DEFAULT]
+ * playback otherwise.
+ */
+internal fun buildAnimationPlayConfig(transitionDurationSeconds: Float): AnimationPlayConfig {
+    val safeDuration =
+        if (transitionDurationSeconds.isFinite() && transitionDurationSeconds > 0f) {
+            transitionDurationSeconds
+        } else {
+            0f
+        }
+    return if (safeDuration > 0f) {
+        AnimationPlayConfig(
+            transitionDuration = safeDuration,
+            transitionMode = AnimationTransitionMode.CROSSFADE,
+        )
+    } else {
+        AnimationPlayConfig(
+            transitionDuration = 0f,
+            transitionMode = AnimationTransitionMode.DEFAULT,
+        )
+    }
+}
+
+/**
+ * Tracks the currently playing clip name and active/retiring playback controllers.
+ *
+ * Prevents redundant controller restarts when a new state resolves to the same NLA clip name, and
+ * keeps outgoing controllers alive across the Cross-Fade window before releasing their handles.
  */
 internal class ClipPlaybackTracker<C>(
     private val stopAndClose: (C) -> Unit,
-    private val startPlayback: (clipName: String) -> List<C>,
+    private val closeRetiring: (C) -> Unit = stopAndClose,
+    private val startPlayback: (clipName: String, transitionDurationSeconds: Float) -> List<C>,
+    private val closeMarginSeconds: Float = DEFAULT_CROSSFADE_CLOSE_MARGIN_SECONDS,
+    private val maxRetiringBatches: Int = DEFAULT_MAX_RETIRING_BATCHES,
 ) {
+    private data class RetiringBatch<C>(
+        val controllers: List<C>,
+        var remainingGraceSeconds: Float,
+    )
+
+    init {
+        require(closeMarginSeconds.isFinite() && closeMarginSeconds >= 0f) {
+            "closeMarginSeconds must be finite and non-negative: $closeMarginSeconds"
+        }
+        require(maxRetiringBatches > 0) {
+            "maxRetiringBatches must be positive: $maxRetiringBatches"
+        }
+    }
+
     var activeClipName: String? = null
         private set
     private val activeControllers = mutableListOf<C>()
+    private val retiringBatches = mutableListOf<RetiringBatch<C>>()
 
-    fun syncToClip(targetClipName: String?): Boolean {
+    val activeControllerCount: Int
+        get() = activeControllers.size
+
+    val retiringControllerCount: Int
+        get() = retiringBatches.sumOf { it.controllers.size }
+
+    fun syncToClip(
+        targetClipName: String?,
+        transitionDurationSeconds: Float = 0f,
+    ): Boolean {
         if (targetClipName == null || targetClipName == activeClipName) {
             return false
         }
-        stopAll()
-        val started = startPlayback(targetClipName)
+        val effectiveDuration =
+            if (activeClipName != null &&
+                transitionDurationSeconds.isFinite() &&
+                transitionDurationSeconds > 0f
+            ) {
+                transitionDurationSeconds
+            } else {
+                0f
+            }
+
+        // Start the incoming clip while previous controllers are still playing so the engine can
+        // cross-fade from the live outgoing skeletal pose instead of hard-cutting.
+        val started = startPlayback(targetClipName, effectiveDuration)
+        if (started.isEmpty()) {
+            return false
+        }
+
+        val previous = activeControllers.toList()
+        activeControllers.clear()
         activeControllers.addAll(started)
         activeClipName = targetClipName
+
+        if (previous.isNotEmpty()) {
+            if (effectiveDuration <= 0f) {
+                closeControllers(previous, closeRetiring)
+            } else {
+                retiringBatches.add(
+                    RetiringBatch(
+                        controllers = previous,
+                        remainingGraceSeconds = effectiveDuration + closeMarginSeconds,
+                    ),
+                )
+                while (retiringBatches.size > maxRetiringBatches) {
+                    val oldest = retiringBatches.removeAt(0)
+                    closeControllers(oldest.controllers, closeRetiring)
+                }
+            }
+        }
         return true
+    }
+
+    fun advanceTimers(dtSeconds: Float) {
+        if (!dtSeconds.isFinite() || dtSeconds <= 0f || retiringBatches.isEmpty()) {
+            return
+        }
+        val iterator = retiringBatches.iterator()
+        while (iterator.hasNext()) {
+            val batch = iterator.next()
+            batch.remainingGraceSeconds -= dtSeconds
+            if (batch.remainingGraceSeconds <= 0f) {
+                iterator.remove()
+                closeControllers(batch.controllers, closeRetiring)
+            }
+        }
     }
 
     fun stopAll() {
         val current = activeControllers.toList()
         activeControllers.clear()
-        for (controller in current) {
-            runCatching { stopAndClose(controller) }
-        }
+        val retiring = retiringBatches.flatMap { it.controllers }
+        retiringBatches.clear()
+        closeControllers(current, stopAndClose)
+        closeControllers(retiring, stopAndClose)
         activeClipName = null
+    }
+
+    private fun closeControllers(
+        controllers: List<C>,
+        closer: (C) -> Unit,
+    ) {
+        for (controller in controllers) {
+            runCatching { closer(controller) }
+        }
+    }
+
+    companion object {
+        const val DEFAULT_CROSSFADE_CLOSE_MARGIN_SECONDS: Float = 0.05f
+        const val DEFAULT_MAX_RETIRING_BATCHES: Int = 6
     }
 }
 
@@ -352,6 +494,7 @@ class AgentStateSystem : System() {
         val entities = context.scene.queryEntity(agentQueryCondition)
         for (entity in entities) {
             val record = records[entity.id] ?: continue
+            record.playbackTracker.advanceTimers(dt)
             val previousState = record.stateMachine.currentState
             val nextState = record.stateMachine.tick(dt)
             if (nextState != previousState) {
@@ -423,12 +566,14 @@ class AgentStateSystem : System() {
 
             val tracker =
                 ClipPlaybackTracker<AnimationPlaybackController>(
-                    stopAndClose = ::closeControllerSafely,
-                    startPlayback = { clipName ->
+                    stopAndClose = ::stopAndCloseControllerSafely,
+                    closeRetiring = ::closeRetiringControllerSafely,
+                    startPlayback = { clipName, transitionDurationSeconds ->
                         startClipPlayback(
                             config = config,
                             clipTargets = clipTargets,
                             clipName = clipName,
+                            transitionDurationSeconds = transitionDurationSeconds,
                         )
                     },
                 )
@@ -601,7 +746,15 @@ class AgentStateSystem : System() {
             )
             return
         }
-        record.playbackTracker.syncToClip(targetClip)
+        val transitionDurationSeconds =
+            resolveTransitionDurationSeconds(
+                toState = state,
+                hasActiveClip = record.playbackTracker.activeClipName != null,
+            )
+        record.playbackTracker.syncToClip(
+            targetClipName = targetClip,
+            transitionDurationSeconds = transitionDurationSeconds,
+        )
     }
 
     @MainThread
@@ -686,14 +839,16 @@ class AgentStateSystem : System() {
         config: PetProfileConfig,
         clipTargets: List<SkinnedClipTarget>,
         clipName: String,
+        transitionDurationSeconds: Float,
     ): List<AnimationPlaybackController> {
         val normalizedKey = clipName.trim().lowercase()
         val controllers = mutableListOf<AnimationPlaybackController>()
+        val playConfig = buildAnimationPlayConfig(transitionDurationSeconds)
 
         for (target in clipTargets) {
             val clip = target.clipsByLowerName[normalizedKey] ?: continue
             runCatching {
-                val controller = target.targetEntity.playAnimation(clip)
+                val controller = target.targetEntity.playAnimation(clip, playConfig)
                 if (controller.valid) {
                     controllers.add(controller)
                 } else {
@@ -708,15 +863,25 @@ class AgentStateSystem : System() {
             }
         }
         if (controllers.isNotEmpty()) {
-            Log.i(TAG, "Started clip '$clipName' for pet '${config.id}' on ${controllers.size} target(s).")
+            Log.i(
+                TAG,
+                "Started clip '$clipName' for pet '${config.id}' on ${controllers.size} target(s) " +
+                    "(transitionDuration=${playConfig.transitionDuration}s, mode=${playConfig.transitionMode}).",
+            )
         }
         return controllers
     }
 
     @MainThread
-    private fun closeControllerSafely(controller: AnimationPlaybackController) {
-        if (!controller.valid) return
-        runCatching { controller.stop() }
+    private fun closeRetiringControllerSafely(controller: AnimationPlaybackController) {
+        runCatching { controller.close() }
+    }
+
+    @MainThread
+    private fun stopAndCloseControllerSafely(controller: AnimationPlaybackController) {
+        if (controller.valid) {
+            runCatching { controller.stop() }
+        }
         runCatching { controller.close() }
     }
 

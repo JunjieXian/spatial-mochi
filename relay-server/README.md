@@ -2,19 +2,45 @@
 
 桌面端开发工具通过 HTTP 上报状态，PICO 上的 SpatialPet 通过 WebSocket 接收状态。服务使用 Node.js 24 的原生 HTTP 模块和 `ws`，状态、连接和最近 100 条状态更新保存在内存中。
 
-## 启动
+> 如需让 AI Agent 自动完成本机接入，可直接参考 [INSTALL_AGENT.md](./INSTALL_AGENT.md)。
 
-在本目录安装依赖、启动服务并运行测试。
+## 快速接入与 CLI 管理
+
+在本目录安装依赖并运行统一 CLI `spatialpet-relay`（也通过 `npm run <script>` 暴露）：
 
 ```sh
 npm install
-npm start
 npm test
+node ./bin/spatialpet-relay.mjs setup --dry-run   # 预览将接入的工具与文件变更
+node ./bin/spatialpet-relay.mjs setup             # 自动探测并接入本地 Harness（自动生成 .spatialpet.bak 备份）
+node ./bin/spatialpet-relay.mjs start --daemon    # 脱钩后台启动（日志与 PID 位于 ~/.spatialpet-relay/）
+node ./bin/spatialpet-relay.mjs status            # 查看在线状态、PICO 客户端、Harness 状态与连接地址
+node ./bin/spatialpet-relay.mjs doctor --probe    # 自检 Node 版本、ws 依赖、WS 与 Hook 路由（不污染工具状态）
+node ./bin/spatialpet-relay.mjs stop              # 停止后台守护进程
+node ./bin/spatialpet-relay.mjs uninstall         # 精准移除 SpatialPet 注入项并保留用户原有配置
 ```
 
-服务默认监听 `0.0.0.0:8765`，可通过 `HOST` 和 `PORT` 环境变量覆盖。启动时会输出当前可用的 WebSocket 和调试页地址。头显接入时选用与头显同一局域网的电脑 IP。服务支持跨域请求，供可信本地网络调试。
+### CLI 子命令参数说明
 
-HTTP API 使用 HTTP/1.1。Node.js 24.9 及以上会让尝试升级到 h2c 的客户端继续使用 HTTP/1.1。
+- **`setup [--tool auto|dsh|claude-code|codex|all] [--profile desktop] [--url http://127.0.0.1:8765] [--dry-run]`**
+  - `auto` 自动探测本机存在的 `~/.dsh/profiles/<profile>`、`~/.claude`、`~/.codex`（支持环境变量 `DSH_HOME` / `CLAUDE_HOME` / `CODEX_HOME` / `HOME` 覆盖）。
+  - 修改任何已有文件前若尚未存在 `.spatialpet.bak`，自动创建备份；重复执行保持幂等。
+- **`start [--daemon] [--port 8765] [--host 0.0.0.0]`**
+  - 前台或后台脱钩启动；若服务或目标端口 `/api/health` 已返回 SpatialPet Relay 健康响应则幂等提示不报错。服务默认监听 `0.0.0.0:8765`，也可通过 `HOST`、`PORT` 环境变量覆盖。
+  - 状态文件（`relay.pid`、`relay.log`）默认位于 `~/.spatialpet-relay/`，可通过 `SPATIALPET_RELAY_HOME` 环境变量覆盖以实现隔离测试或多实例管理；`src/index.js` 也支持 `--log-file <path>` 或 `SPATIALPET_RELAY_LOG_FILE` 追加 stdout/stderr 日志。
+  - **Windows 脱离 Job Object 常驻**：在 Windows 下执行 `start --daemon` 时，优先通过 PowerShell CIM/WMI (`Win32_Process.Create`，配合 `Win32_ProcessStartup` `ShowWindow = 0`) 由系统 `WmiPrvSE.exe` 直接孵化 `node.exe`（无控制台弹窗、天然脱离调用方 Agent 子进程的 `JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE` Job Object），并轮询 `/api/health` 就绪后返回；若精简环境 WMI 不可用则自动降级为 `detached spawn`。
+- **`stop` / `status` / `doctor [--probe]` / `uninstall [--tool all|dsh|claude-code|codex] [--profile desktop] [--dry-run]`**
+  - `start`、`stop`、`status`、`doctor` 均会自动检测并清理已死亡进程的失效 `relay.pid`。
+
+### 三大 Harness 接入细节
+
+| 工具 | 接入文件 | 机制与特性 |
+| --- | --- | --- |
+| **DeepSeek Harness (`dsh`)** | `~/.dsh/profiles/<profile>/spatialpet-hook.mjs`<br>`~/.dsh/profiles/<profile>/cordis.patch.yml` | 零依赖纯 ESM Cordis 插件，监听 `agent/status`、`agent/error`、`session/event`、`tools/result` 与非阻塞 `user-questions/request`；内建 `done`/`error` 后 3000ms 防 `idle` 冲刷保护窗口，网络失败静默不阻塞宿主。 |
+| **Claude Code** | `~/.claude/settings.json` | 注入指向 `bin/hook-forward.mjs --tool claude-code` 的 `hooks` 项，涵盖 `SessionStart`、`UserPromptSubmit`、`PreToolUse`、`PostToolUse`、`PostToolUseFailure`、`PermissionRequest`、`Notification`、`Elicitation`、`ElicitationResult`、`SubagentStart`、`SubagentStop`、`PreCompact`、`PostCompact`、`Stop`、`StopFailure`、`SessionEnd`。 |
+| **OpenAI Codex** | `~/.codex/hooks.json` | 注入指向 `bin/hook-forward.mjs --tool codex` 的 `hooks` 项，支持新版 `hooks.json` `hook_event_name` 事件并自动过滤 `WindowsApps/OpenAI.Codex` / `ambient-suggestions` 等内部后台会话；同时兼容旧版 `notify` JSON。 |
+
+HTTP API 使用 HTTP/1.1。Node.js 24.9 及以上会让尝试升级到 h2c 的客户端继续使用 HTTP/1.1。头显接入时选用与头显同一局域网的电脑 IP（模拟器使用 `ws://10.0.2.2:8765/ws`）。
 
 ## HTTP
 
@@ -46,7 +72,7 @@ curl -X POST http://localhost:8765/api/status \
 
 ### 原生 Hook 接入示例
 
-把工具生成的 JSON 原样 POST 到对应适配器。Claude Code 可在 Hook 命令中将传入的标准输入通过 `--data-binary @-` 转发。Codex CLI notify 可由接收 JSON 参数的脚本 POST。dsh 可上报标准状态或生命周期事件。需要模拟自定义工具时，可在 JSON 中提供 `tool` 覆盖默认工具。
+使用 `bin/hook-forward.mjs` 或直接将工具 JSON POST 到对应适配器。需要模拟自定义工具时，可在 JSON 中提供 `tool` 覆盖默认工具。
 
 ```sh
 # Claude Code Hook，PreToolUse → working
@@ -54,18 +80,18 @@ curl -X POST http://localhost:8765/api/hooks/claude-code \
   -H 'Content-Type: application/json' \
   -d '{"hook_event_name":"PreToolUse","tool_name":"Bash","session_id":"claude-1"}'
 
-# Codex CLI notify，agent-turn-complete → done
+# Codex hooks.json，PreToolUse → working；旧版 notify agent-turn-complete → done
 curl -X POST http://localhost:8765/api/hooks/codex \
   -H 'Content-Type: application/json' \
-  -d '{"type":"agent-turn-complete","thread_id":"codex-1"}'
+  -d '{"hook_event_name":"PreToolUse","tool_name":"shell","session_id":"codex-1"}'
 
-# DeepSeek Harness，turn-started → thinking
+# DeepSeek Harness，Cordis turn/end → done / error / idle
 curl -X POST http://localhost:8765/api/hooks/dsh \
   -H 'Content-Type: application/json' \
-  -d '{"event":"turn-started","sessionId":"dsh-1"}'
+  -d '{"event":"turn/end","reason":{"kind":"completed"},"sessionId":"dsh-1"}'
 ```
 
-Claude Code 读取 `hook_event_name` 或 `event`，将生命周期事件映射到基础 Harness 六态，例如 `Stop` 和 `SubagentStop` 都映射到 `done`。Codex 依次检查 `type`、`event`、`status`、`state`。dsh 依次检查 `state`、`status`、`event`、`type`。Codex 和 dsh 的 `state` 字段支持全部九个标准状态，无效值返回 HTTP 400。两者也可通过 `status` 上报标准状态或已知生命周期事件。如果没有识别到任何状态或事件，提供无效的 `status` 会返回 HTTP 400。
+Claude Code 读取 `hook_event_name` 或 `event`，将生命周期事件映射到基础 Harness 六态。Codex 依次检查 `hook_event_name`、`type`、`event`、`status`、`state`。dsh 兼容原生 Cordis 事件（`turn/start`、`step/start`、`tool/call`、`tools/pre-execute`、`tool/result`、`tools/result`、`approval/asked`、`approval/request`、`user-questions/request`、`approval/decided`、`agent/error`、`turn/end`、`agent/status`）与标准九态。Codex 和 dsh 的 `state` 字段支持全部九个标准状态，无效值返回 HTTP 400。
 
 ## WebSocket
 

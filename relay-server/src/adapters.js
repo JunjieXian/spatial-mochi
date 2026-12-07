@@ -7,13 +7,20 @@ const claudeEvents = new Map([
   ["posttoolusefailure", "error"],
   ["permissionrequest", "waiting"],
   ["notification", "waiting"],
+  ["elicitation", "waiting"],
+  ["elicitationresult", "thinking"],
+  ["subagentstart", "working"],
+  ["precompact", "thinking"],
+  ["postcompact", "thinking"],
   ["stop", "done"],
+  ["stopfailure", "error"],
   ["subagentstop", "done"],
   ["sessionstart", "idle"],
   ["sessionend", "idle"],
 ]);
 
 const codexEvents = new Map([
+  // Legacy notify events
   ["agent-turn-complete", "done"],
   ["turn-complete", "done"],
   ["completed", "done"],
@@ -27,15 +34,46 @@ const codexEvents = new Map([
   ["failed", "error"],
   ["session-start", "idle"],
   ["session-end", "idle"],
+  // Codex hooks.json hook_event_name events
+  ["sessionstart", "idle"],
+  ["sessionend", "idle"],
+  ["userpromptsubmit", "thinking"],
+  ["pretooluse", "working"],
+  ["posttooluse", "thinking"],
+  ["permissionrequest", "waiting"],
+  ["notification", "waiting"],
+  ["precompact", "thinking"],
+  ["postcompact", "thinking"],
+  ["subagentstart", "working"],
+  ["subagentstop", "thinking"],
+  ["stop", "done"],
+  ["interrupt", "idle"],
+]);
+
+const dshNativeEvents = new Map([
+  ["turn/start", "thinking"],
+  ["step/start", "thinking"],
+  ["tool/call", "working"],
+  ["tools/pre-execute", "working"],
+  ["tool/result", "thinking"],
+  ["tools/result", "thinking"],
+  ["approval/asked", "waiting"],
+  ["approval/request", "waiting"],
+  ["user-questions/request", "waiting"],
+  ["approval/decided", "thinking"],
+  ["agent/error", "error"],
+]);
+
+const dshEvents = new Map([
+  ...codexEvents,
+  ...claudeEvents,
+  ...dshNativeEvents,
 ]);
 
 const adapters = new Map([
   ["claude-code", { fields: ["hook_event_name", "event"], events: claudeEvents }],
-  ["codex", { fields: ["type", "event", "status", "state"], events: codexEvents }],
-  ["dsh", {
-    fields: ["state", "status", "event", "type"],
-    events: new Map([...claudeEvents, ...codexEvents]),
-  }],
+  ["codex", { fields: ["hook_event_name", "type", "event", "status", "state"], events: codexEvents }],
+  ["dsh", { fields: ["state", "status", "event", "type"], events: dshEvents }],
 ]);
 
 export function hasAdapter(adapter) {
@@ -46,6 +84,35 @@ function firstString(...values) {
   return values.find((value) => typeof value === "string" && value.trim()) ?? "";
 }
 
+function resolveDshCompoundEvent(payload) {
+  const event = firstString(payload.event, payload.type);
+  const key = event.trim().toLowerCase();
+  if (key === "turn/end") {
+    const kind = typeof payload.reason?.kind === "string" ? payload.reason.kind.trim().toLowerCase() : "";
+    if (kind === "error") return { state: "error", event };
+    if (kind === "aborted" || kind === "blocked") return { state: "idle", event };
+    if (kind === "completed" || kind === "max-tokens" || !kind) return { state: "done", event };
+    return { state: "done", event };
+  }
+  if (key === "agent/status") {
+    const status = typeof payload.status === "string" ? payload.status.trim().toLowerCase() : "";
+    if (status === "running") return { state: "thinking", event };
+    if (status === "idle") return { state: "idle", event };
+  }
+  return null;
+}
+
+function buildStatus(adapter, payload, state, event) {
+  return normalizeStatus({
+    tool: payload.tool === undefined ? adapter : payload.tool,
+    state,
+    detail: firstString(payload.detail, payload.message, payload.tool_name, payload.toolName),
+    event,
+    sessionId: firstString(payload.sessionId, payload.session_id, payload.thread_id),
+    timestamp: payload.timestamp,
+  });
+}
+
 export function adaptHook(adapter, payload) {
   if (!isObject(payload)) throw new TypeError("Expected a JSON object");
   const { fields, events } = adapters.get(adapter);
@@ -54,20 +121,18 @@ export function adaptHook(adapter, payload) {
     throw new TypeError("Invalid state");
   }
 
+  if (adapter === "dsh" && !Object.hasOwn(payload, "state")) {
+    const compound = resolveDshCompoundEvent(payload);
+    if (compound) return buildStatus(adapter, payload, compound.state, compound.event);
+  }
+
   for (const field of fields) {
     const event = payload[field];
     if (typeof event !== "string") continue;
     const key = event.trim().toLowerCase().replace(/[\s_]+/gu, "-");
     const state = events.get(key) ?? (acceptsState ? normalizeState(event) : null);
     if (!state) continue;
-    return normalizeStatus({
-      tool: payload.tool === undefined ? adapter : payload.tool,
-      state,
-      detail: firstString(payload.detail, payload.message, payload.tool_name),
-      event,
-      sessionId: firstString(payload.sessionId, payload.session_id, payload.thread_id),
-      timestamp: payload.timestamp,
-    });
+    return buildStatus(adapter, payload, state, event);
   }
   if (acceptsState && Object.hasOwn(payload, "status")) throw new TypeError("Invalid state");
   return null;
