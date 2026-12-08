@@ -5,6 +5,13 @@
     <string name="pet_state_happy">开心</string>
     <string name="pet_state_thinking">思考</string>
     <string name="pet_state_sleepy">打盹</string>
+    <string name="pet_bubble_thinking">思考中</string>
+    <string name="pet_bubble_working">执行中</string>
+    <string name="pet_bubble_waiting">等你确认</string>
+    <string name="pet_bubble_done">完成了</string>
+    <string name="pet_bubble_error">出错了</string>
+    <string name="pet_bubble_happy">好开心</string>
+    <string name="pet_bubble_sleepy">打盹中</string>
     <string name="pet_action_reset">回中</string>
     <string name="pet_load_failed">加载失败</string>
     <string name="pet_action_retry">重试</string>

@@ -25,6 +25,16 @@ import kotlinx.coroutines.withContext
 import kotlin.math.max
 
 /**
+ * Snapshot of the pet's active state and remote status metadata for visual feedback (animations
+ * and head-mounted status bubble).
+ */
+data class PetVisualStatus(
+    val state: PetState = PetState.IDLE,
+    val detail: String = "",
+    val tool: String = "",
+)
+
+/**
  * Result returned by [AgentStateSystem.loadPet] for downstream collider/bounds wiring.
  */
 data class LoadedPetVisual(
@@ -46,12 +56,27 @@ class PetAnimationStateMachine(
     var currentState: PetState = initialState
         private set
 
+    var currentDetail: String = ""
+        private set
+
+    var currentTool: String = ""
+        private set
+
     var remoteBaseState: PetState =
         if (initialState.isTransient) PetState.IDLE else initialState
         private set
 
+    var remoteBaseDetail: String = ""
+        private set
+
+    var remoteBaseTool: String = ""
+        private set
+
     var locallyHeld: Boolean = false
         private set
+
+    val visualStatus: PetVisualStatus
+        get() = PetVisualStatus(state = currentState, detail = currentDetail, tool = currentTool)
 
     private var remainingDurationSeconds: Float? = initialState.defaultDurationSeconds
     private var localReactionActive: Boolean =
@@ -70,6 +95,8 @@ class PetAnimationStateMachine(
     fun beginHold() {
         locallyHeld = true
         currentState = PetState.HELD
+        currentDetail = ""
+        currentTool = ""
         remainingDurationSeconds = null
         localReactionActive = false
     }
@@ -102,21 +129,37 @@ class PetAnimationStateMachine(
             newState = newState,
             durationSeconds = resolvedDuration,
             isLocalReaction = resolvedDuration != null && newState.category == PetStateCategory.INTERACTION,
+            detail = "",
+            tool = "",
         )
     }
 
     /**
      * Applies a remote state update from the relay server.
      *
-     * Sustained updates replace [remoteBaseState]. Timed harness updates reset it to [PetState.IDLE],
-     * and timed interaction updates preserve it. Local holds and timed local reactions take
-     * priority over all remote playback. During a timed remote interaction, sustained updates take
-     * effect when the reaction expires.
+     * Sustained updates replace [remoteBaseState] and [remoteBaseDetail]. Timed harness updates
+     * reset them to [PetState.IDLE] / `""`, and timed interaction updates preserve them. Local holds
+     * and timed local reactions take priority over all remote playback. During a timed remote
+     * interaction, sustained updates take effect when the reaction expires.
      */
-    fun applyRemoteState(state: PetState) {
+    fun applyRemoteState(
+        state: PetState,
+        detail: String = "",
+        tool: String = "",
+    ) {
+        val normalizedDetail = detail.trim()
+        val normalizedTool = tool.trim()
         val isRemoteReaction = state.isTransient && state.category == PetStateCategory.INTERACTION
         if (!isRemoteReaction) {
-            remoteBaseState = if (state.isTransient) PetState.IDLE else state
+            if (state.isTransient) {
+                remoteBaseState = PetState.IDLE
+                remoteBaseDetail = ""
+                remoteBaseTool = normalizedTool
+            } else {
+                remoteBaseState = state
+                remoteBaseDetail = normalizedDetail
+                remoteBaseTool = normalizedTool
+            }
         }
         if (locallyHeld || localReactionActive) return
         if (!state.isTransient && hasActiveTimer && currentState.category == PetStateCategory.INTERACTION) return
@@ -125,6 +168,8 @@ class PetAnimationStateMachine(
             newState = state,
             durationSeconds = state.defaultDurationSeconds,
             isLocalReaction = false,
+            detail = normalizedDetail,
+            tool = normalizedTool,
         )
     }
 
@@ -138,6 +183,8 @@ class PetAnimationStateMachine(
             newState = remoteBaseState,
             durationSeconds = null,
             isLocalReaction = false,
+            detail = remoteBaseDetail,
+            tool = remoteBaseTool,
         )
     }
 
@@ -145,8 +192,12 @@ class PetAnimationStateMachine(
         newState: PetState,
         durationSeconds: Float?,
         isLocalReaction: Boolean,
+        detail: String,
+        tool: String,
     ) {
         currentState = newState
+        currentDetail = detail
+        currentTool = tool
         remainingDurationSeconds = durationSeconds
         localReactionActive = isLocalReaction
     }
@@ -164,6 +215,8 @@ class PetAnimationStateMachine(
             remainingDurationSeconds = null
             localReactionActive = false
             currentState = remoteBaseState
+            currentDetail = remoteBaseDetail
+            currentTool = remoteBaseTool
         } else {
             remainingDurationSeconds = updated
         }
@@ -495,9 +548,10 @@ class AgentStateSystem : System() {
         for (entity in entities) {
             val record = records[entity.id] ?: continue
             record.playbackTracker.advanceTimers(dt)
-            val previousState = record.stateMachine.currentState
-            val nextState = record.stateMachine.tick(dt)
-            if (nextState != previousState) {
+            val previousStatus = record.stateMachine.visualStatus
+            record.stateMachine.tick(dt)
+            val nextStatus = record.stateMachine.visualStatus
+            if (nextStatus != previousStatus) {
                 syncAnimationPlayback(record)
                 record.onStateChanged()
             }
@@ -626,6 +680,20 @@ class AgentStateSystem : System() {
     }
 
     /**
+     * Returns the current [PetVisualStatus] (state + optional remote detail/tool) for [entity],
+     * falling back to its [AgentStateComponent] `initialState` if no visual is currently loaded.
+     */
+    @MainThread
+    fun getVisualStatus(entity: Entity): PetVisualStatus {
+        val active = records[entity.id]
+        if (active != null) {
+            return active.stateMachine.visualStatus
+        }
+        val rawInitial = entity.components[AgentStateComponent::class.java]?.initialState
+        return PetVisualStatus(state = PetState.fromStringOrDefault(rawInitial, PetState.IDLE))
+    }
+
+    /**
      * Begins a local physical hold on [entity], taking highest priority until [releaseHold].
      */
     @MainThread
@@ -635,10 +703,10 @@ class AgentStateSystem : System() {
             Log.w(TAG, "Ignoring beginHold for unloaded entity ${entity.id}.")
             return
         }
-        val previousState = record.stateMachine.currentState
+        val previousStatus = record.stateMachine.visualStatus
         record.stateMachine.beginHold()
         syncAnimationPlayback(record)
-        if (record.stateMachine.currentState != previousState) record.onStateChanged()
+        if (record.stateMachine.visualStatus != previousStatus) record.onStateChanged()
     }
 
     /**
@@ -655,10 +723,10 @@ class AgentStateSystem : System() {
             Log.w(TAG, "Ignoring requestState($state) for unloaded entity ${entity.id}.")
             return
         }
-        val previousState = record.stateMachine.currentState
+        val previousStatus = record.stateMachine.visualStatus
         record.stateMachine.transitionTo(state)
         syncAnimationPlayback(record)
-        if (record.stateMachine.currentState != previousState) record.onStateChanged()
+        if (record.stateMachine.visualStatus != previousStatus) record.onStateChanged()
     }
 
     /**
@@ -668,6 +736,8 @@ class AgentStateSystem : System() {
     fun applyRemoteState(
         entity: Entity,
         state: PetState,
+        detail: String = "",
+        tool: String = "",
     ) {
         val record = records[entity.id]
         if (record == null) {
@@ -677,10 +747,10 @@ class AgentStateSystem : System() {
             )
             return
         }
-        val previousState = record.stateMachine.currentState
-        record.stateMachine.applyRemoteState(state)
+        val previousStatus = record.stateMachine.visualStatus
+        record.stateMachine.applyRemoteState(state, detail = detail, tool = tool)
         syncAnimationPlayback(record)
-        if (record.stateMachine.currentState != previousState) record.onStateChanged()
+        if (record.stateMachine.visualStatus != previousStatus) record.onStateChanged()
     }
 
     /**
@@ -694,10 +764,10 @@ class AgentStateSystem : System() {
             Log.w(TAG, "Ignoring releaseHold for unloaded entity ${entity.id}.")
             return
         }
-        val previousState = record.stateMachine.currentState
+        val previousStatus = record.stateMachine.visualStatus
         record.stateMachine.releaseHold()
         syncAnimationPlayback(record)
-        if (record.stateMachine.currentState != previousState) record.onStateChanged()
+        if (record.stateMachine.visualStatus != previousStatus) record.onStateChanged()
     }
 
     /**

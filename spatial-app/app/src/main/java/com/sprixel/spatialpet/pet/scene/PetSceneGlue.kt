@@ -1,19 +1,29 @@
 package com.sprixel.spatialpet.pet.scene
 
+import android.content.Context
 import android.content.res.AssetManager
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
 import androidx.annotation.MainThread
+import androidx.compose.runtime.CompositionContext
+import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.lifecycle.LifecycleOwner
+import androidx.savedstate.SavedStateRegistryOwner
 import com.pico.spatial.core.container.SpatialViewContent
+import com.pico.spatial.core.ecs.AttachmentPanelComponent
 import com.pico.spatial.core.ecs.CollisionComponent
 import com.pico.spatial.core.ecs.Entity
+import com.pico.spatial.core.ecs.LookAtComponent
+import com.pico.spatial.core.ecs.LookAtForwardDirection
 import com.pico.spatial.core.ecs.TransformComponent
 import com.pico.spatial.core.ecs.resource.AssetBundle
 import com.pico.spatial.core.math.Vector3
+import com.pico.spatial.ui.foundation.content.content
 import com.pico.spatial.ui.geometry.Offset3D
 import com.sprixel.spatialpet.pet.components.AgentStateComponent
 import com.sprixel.spatialpet.pet.components.InteractionComponent
@@ -33,8 +43,14 @@ import com.sprixel.spatialpet.pet.network.resolveBoundTool
 import com.sprixel.spatialpet.pet.state.AgentStateSystem
 import com.sprixel.spatialpet.pet.state.PetState
 import com.sprixel.spatialpet.pet.state.loadEntityWithRollbackSafety
+import com.sprixel.spatialpet.ui.HEAD_BUBBLE_PANEL_HEIGHT_DP
+import com.sprixel.spatialpet.ui.HEAD_BUBBLE_PANEL_WIDTH_DP
+import com.sprixel.spatialpet.ui.PetBubbleUiState
+import com.sprixel.spatialpet.ui.PetHeadBubble
+import com.sprixel.spatialpet.ui.resolvePetBubbleUiState
 import java.io.IOException
 import java.util.Properties
+import kotlin.math.roundToInt
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -53,6 +69,7 @@ private const val EDITOR_BUNDLE_URI = "asset://scenes/editor-scene.bundle"
 private const val EDITOR_SCENE_KEY = "Default"
 private const val EDITOR_VOLUME_SNAPSHOT = "scenes/editor-container-size.properties"
 private const val METERS_PER_EDITOR_DP = 0.0008f
+private const val HEAD_BUBBLE_GAP_METERS = 0.018f
 
 internal fun <T> walkEditorScene(root: T, children: (T) -> Iterable<T>): Sequence<T> = sequence {
     yield(root)
@@ -64,9 +81,11 @@ internal fun <T> findEditorPetProxies(entities: Iterable<T>, hasAgentState: (T) 
 
 @MainThread
 internal class PetSceneGlue(
-    private val assets: AssetManager,
+    private val context: Context,
     private val scope: CoroutineScope,
+    private val compositionContext: CompositionContext? = null,
 ) {
+    private val assets: AssetManager = context.assets
     var loadState by mutableStateOf(PetModelLoadState.LOADING)
         private set
 
@@ -98,6 +117,11 @@ internal class PetSceneGlue(
             }
         },
         logger = { message -> Log.i(TAG, message) },
+        applyRemoteStatus = { entity, status ->
+            if (!disposed) {
+                agent.applyRemoteState(entity, status.state, status.detail, status.tool)
+            }
+        },
     )
     private val relayClient: RelayWebSocketClient = RelayWebSocketClient(
         config = relayConfig,
@@ -197,7 +221,12 @@ internal class PetSceneGlue(
             }
 
             for (proxy in proxies) {
-                val visual = agent.loadPet(proxy, assets) { refreshLookDirection(proxy) }
+                val bubbleState = mutableStateOf(PetBubbleUiState())
+                val visual = agent.loadPet(proxy, assets) {
+                    refreshLookDirection(proxy)
+                    bubbleState.value = resolvePetBubbleUiState(agent.getVisualStatus(proxy))
+                }
+                bubbleState.value = resolvePetBubbleUiState(agent.getVisualStatus(proxy))
                 val size = visual.normalizedHalfExtents
                 val componentTool = proxy.components[AgentStateComponent::class.java]?.harnessTool
                 val resolvedTool = resolveBoundTool(componentTool, visual.defaultHarnessTool)
@@ -207,8 +236,14 @@ internal class PetSceneGlue(
                     harnessTool = resolvedTool,
                     halfExtents = SpatialVec3(size.x, size.y, size.z),
                     surfaceQuery = EditorSurfaceHeightQuery(proxy, colliders),
+                    bubbleState = bubbleState,
                 )
                 attempt.pets.add(pet)
+                pet.bubbleEntity = attachHeadBubble(
+                    proxy = proxy,
+                    petHeightMeters = size.y * 2f,
+                    bubbleState = bubbleState,
+                )
                 if (proxy.components[InteractionComponent::class.java] != null) {
                     pet.target = interaction.attachInteractable(proxy, pet.halfExtents, SpatialVec3(y = size.y))
                 }
@@ -346,9 +381,56 @@ internal class PetSceneGlue(
         releaseScene(scene)
     }
 
+    private fun attachHeadBubble(
+        proxy: Entity,
+        petHeightMeters: Float,
+        bubbleState: State<PetBubbleUiState>,
+    ): Entity? {
+        if (context !is LifecycleOwner || context !is SavedStateRegistryOwner) {
+            Log.w(TAG, "Skipping head bubble attachment because host context lacks LifecycleOwner/SavedStateRegistryOwner.")
+            return null
+        }
+        val bubbleEntity = Entity().apply {
+            setName("PetHeadBubble_${proxy.id}")
+        }
+        bubbleEntity.components.set(
+            TransformComponent().apply {
+                setPosition(Vector3(0f, petHeightMeters + HEAD_BUBBLE_GAP_METERS, 0f))
+                setScaleVector(Vector3.ONE)
+            },
+        )
+        bubbleEntity.components.set(
+            LookAtComponent().apply {
+                alignLocalUpToWorldUp = true
+                lookAtForwardDirection = LookAtForwardDirection.POSITIVE_Z
+                setViewerAsTarget()
+            },
+        )
+        val density = context.resources.displayMetrics.density.takeIf { it > 0f } ?: 1f
+        val panelWidthPx = (HEAD_BUBBLE_PANEL_WIDTH_DP * density).roundToInt().coerceAtLeast(1)
+        val panelHeightPx = (HEAD_BUBBLE_PANEL_HEIGHT_DP * density).roundToInt().coerceAtLeast(1)
+        val panelComponent =
+            AttachmentPanelComponent(
+                context = context,
+                width = panelWidthPx,
+                height = panelHeightPx,
+                alignment = AttachmentPanelComponent.Alignment.BOTTOM_CENTER,
+            ).content(compositionContext) {
+                PetHeadBubble(uiState = bubbleState.value)
+            }
+        bubbleEntity.components.set(panelComponent)
+        if (!proxy.addChild(bubbleEntity)) {
+            runCatching { bubbleEntity.destroy(true) }
+            return null
+        }
+        return bubbleEntity
+    }
+
     private fun releaseScene(scene: LoadedEditorScene) {
         for (pet in scene.pets) {
             pet.target?.close()
+            pet.bubbleEntity?.let { bubble -> runCatching { bubble.destroy(true) } }
+            pet.bubbleEntity = null
             agent.unloadPet(pet.entity)
             LocomotionSystem.removeEntity(pet.entity)
         }
@@ -381,6 +463,8 @@ internal class PetSceneGlue(
         val harnessTool: String,
         val halfExtents: SpatialVec3,
         val surfaceQuery: EditorSurfaceHeightQuery,
+        val bubbleState: MutableState<PetBubbleUiState>,
+        var bubbleEntity: Entity? = null,
         var target: InteractionTargetHandle? = null,
     )
 }

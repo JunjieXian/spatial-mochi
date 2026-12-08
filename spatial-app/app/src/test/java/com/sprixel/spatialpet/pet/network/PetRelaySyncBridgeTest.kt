@@ -312,4 +312,31 @@ class PetRelaySyncBridgeTest {
             scope.cancel()
         }
     }
+
+    @Test
+    fun relaySyncBridge_forwardsToolAndDetailViaApplyRemoteStatus() {
+        val statuses = mutableListOf<Pair<String, RelayToolStatus>>()
+        val bridge =
+            PetRelaySyncBridge<String>(
+                clientId = "pico-spatialpet",
+                sendText = { true },
+                applyRemoteState = { _, _ -> error("Should prefer applyRemoteStatus when provided") },
+                applyRemoteStatus = { pet, status -> statuses.add(pet to status) },
+            )
+        bridge.updateBindings(listOf(RelayPetBinding("petA", "deepseek", "dsh")))
+        bridge.onRawMessage(
+            """{"type":"state_update","tool":"dsh","state":"working","detail":"Running gradle","event":"tool/call"}""",
+        )
+        assertEquals(1, statuses.size)
+        assertEquals("petA", statuses[0].first)
+        assertEquals(PetState.WORKING, statuses[0].second.state)
+        assertEquals("Running gradle", statuses[0].second.detail)
+        assertEquals("dsh", statuses[0].second.tool)
+
+        // Empty snapshot resets back to IDLE with blank detail
+        bridge.onRawMessage("""{"type":"snapshot","tools":{}}""")
+        assertEquals(2, statuses.size)
+        assertEquals(PetState.IDLE, statuses[1].second.state)
+        assertEquals("", statuses[1].second.detail)
+    }
 }

@@ -37,6 +37,7 @@ class PetRelaySyncBridge<P>(
     private val applyRemoteState: (pet: P, state: PetState) -> Unit,
     private val dispatchToMain: (() -> Unit) -> Unit = { block -> block() },
     private val logger: (String) -> Unit = {},
+    private val applyRemoteStatus: ((pet: P, status: RelayToolStatus) -> Unit)? = null,
 ) {
     private var bindings: List<RelayPetBinding<P>> = emptyList()
     private var connected: Boolean = false
@@ -105,7 +106,7 @@ class PetRelaySyncBridge<P>(
             if (latest != previous) {
                 if (latest == null) {
                     // A restarted relay can have an empty snapshot after a reconnect.
-                    applyRemoteState(binding.pet, PetState.IDLE)
+                    applyStatus(binding, RelayToolStatus(tool = binding.tool, state = PetState.IDLE))
                 } else {
                     applyStatus(binding, latest)
                 }
@@ -116,7 +117,12 @@ class PetRelaySyncBridge<P>(
     }
 
     private fun applyStatus(binding: RelayPetBinding<P>, status: RelayToolStatus) {
-        applyRemoteState(binding.pet, status.state)
+        val statusHandler = applyRemoteStatus
+        if (statusHandler != null) {
+            statusHandler(binding.pet, status)
+        } else {
+            applyRemoteState(binding.pet, status.state)
+        }
     }
 
     private fun sendRegister() {

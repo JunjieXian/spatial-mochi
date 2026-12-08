@@ -9,6 +9,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCompositionContext
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -52,9 +53,10 @@ import com.sprixel.spatialpet.ui.PetRetryCapsule
 fun HomePage() {
     val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
+    val compositionContext = rememberCompositionContext()
     val viewpointManager = LocalVolumeViewPointManager.current
-    val scene = remember(context, coroutineScope, viewpointManager) {
-        PetSceneGlue(context.assets, coroutineScope)
+    val scene = remember(context, coroutineScope, compositionContext, viewpointManager) {
+        PetSceneGlue(context, coroutineScope, compositionContext)
     }
     val mainHandler = remember { Handler(Looper.getMainLooper()) }
 
