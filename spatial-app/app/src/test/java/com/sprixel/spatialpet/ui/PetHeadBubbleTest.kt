@@ -57,7 +57,7 @@ class PetHeadBubbleTest {
         assertEquals(PetState.HAPPY, bubble.state)
         assertEquals("", bubble.detail)
 
-        machine.tick(2.0f)
+        machine.tick(3.1f)
         bubble = resolvePetBubbleUiState(machine.visualStatus)
         assertTrue(bubble.visible)
         assertEquals(PetState.WORKING, bubble.state)

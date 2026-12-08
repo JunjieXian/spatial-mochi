@@ -81,6 +81,11 @@ class PetAnimationStateMachine(
     private var remainingDurationSeconds: Float? = initialState.defaultDurationSeconds
     private var localReactionActive: Boolean =
         initialState.isTransient && initialState.category == PetStateCategory.INTERACTION
+    private var hasExplicitTimerOverride: Boolean = false
+
+    var transientEntryEpoch: Long =
+        if (initialState.isTransient && remainingDurationSeconds != null) 1L else 0L
+        private set
 
     val hasActiveTimer: Boolean
         get() = remainingDurationSeconds != null
@@ -99,6 +104,7 @@ class PetAnimationStateMachine(
         currentTool = ""
         remainingDurationSeconds = null
         localReactionActive = false
+        hasExplicitTimerOverride = false
     }
 
     /**
@@ -119,8 +125,9 @@ class PetAnimationStateMachine(
             return
         }
         if (locallyHeld) return
+        val isExplicitOverride = durationSeconds != null
         val resolvedDuration =
-            if (durationSeconds != null) {
+            if (isExplicitOverride) {
                 if (durationSeconds.isFinite() && durationSeconds > 0f) durationSeconds else null
             } else {
                 newState.defaultDurationSeconds
@@ -129,6 +136,7 @@ class PetAnimationStateMachine(
             newState = newState,
             durationSeconds = resolvedDuration,
             isLocalReaction = resolvedDuration != null && newState.category == PetStateCategory.INTERACTION,
+            isExplicitTimerOverride = isExplicitOverride,
             detail = "",
             tool = "",
         )
@@ -168,6 +176,7 @@ class PetAnimationStateMachine(
             newState = state,
             durationSeconds = state.defaultDurationSeconds,
             isLocalReaction = false,
+            isExplicitTimerOverride = false,
             detail = normalizedDetail,
             tool = normalizedTool,
         )
@@ -183,15 +192,34 @@ class PetAnimationStateMachine(
             newState = remoteBaseState,
             durationSeconds = null,
             isLocalReaction = false,
+            isExplicitTimerOverride = false,
             detail = remoteBaseDetail,
             tool = remoteBaseTool,
         )
+    }
+
+    /**
+     * Aligns an active default transient timer to the measured animation clip duration.
+     *
+     * Preserves explicit custom durations passed to [transitionTo] and ignores non-transient
+     * states or out-of-range durations.
+     */
+    fun applyMeasuredClipDuration(durationSeconds: Float): Boolean {
+        if (!currentState.isTransient || !hasActiveTimer || hasExplicitTimerOverride) {
+            return false
+        }
+        if (!isValidMeasuredClipDuration(durationSeconds)) {
+            return false
+        }
+        remainingDurationSeconds = durationSeconds
+        return true
     }
 
     private fun applyActiveState(
         newState: PetState,
         durationSeconds: Float?,
         isLocalReaction: Boolean,
+        isExplicitTimerOverride: Boolean,
         detail: String,
         tool: String,
     ) {
@@ -200,6 +228,10 @@ class PetAnimationStateMachine(
         currentTool = tool
         remainingDurationSeconds = durationSeconds
         localReactionActive = isLocalReaction
+        hasExplicitTimerOverride = isExplicitTimerOverride
+        if (newState.isTransient && durationSeconds != null) {
+            transientEntryEpoch += 1L
+        }
     }
 
     /**
@@ -214,6 +246,7 @@ class PetAnimationStateMachine(
         if (updated <= 0f) {
             remainingDurationSeconds = null
             localReactionActive = false
+            hasExplicitTimerOverride = false
             currentState = remoteBaseState
             currentDetail = remoteBaseDetail
             currentTool = remoteBaseTool
@@ -342,15 +375,37 @@ internal fun computeModelNormalization(
 }
 
 internal const val INITIAL_TRANSITION_DURATION_SECONDS: Float = 0f
-internal const val INTERACTIVE_TRANSITION_DURATION_SECONDS: Float = 0.15f
-internal const val STANDARD_TRANSITION_DURATION_SECONDS: Float = 0.25f
+internal const val INTERACTIVE_TRANSITION_DURATION_SECONDS: Float = 0.25f
+internal const val STANDARD_TRANSITION_DURATION_SECONDS: Float = 0.35f
+internal const val RETURN_TO_IDLE_TRANSITION_DURATION_SECONDS: Float = 0.45f
+internal const val MIN_VALID_CLIP_DURATION_SECONDS: Float = 0.2f
+internal const val MAX_VALID_CLIP_DURATION_SECONDS: Float = 30f
+
+internal fun isValidMeasuredClipDuration(durationSeconds: Float): Boolean =
+    durationSeconds.isFinite() &&
+        durationSeconds >= MIN_VALID_CLIP_DURATION_SECONDS &&
+        durationSeconds <= MAX_VALID_CLIP_DURATION_SECONDS
+
+/**
+ * Picks the longest valid clip duration reported by active playback controllers, filtering out
+ * non-finite or out-of-range values. Returns `null` when no valid duration is available.
+ */
+internal fun resolveMeasuredTransientDurationSeconds(durations: Iterable<Float>): Float? {
+    var maxDuration: Float? = null
+    for (duration in durations) {
+        if (isValidMeasuredClipDuration(duration)) {
+            maxDuration = if (maxDuration == null) duration else max(maxDuration, duration)
+        }
+    }
+    return maxDuration
+}
 
 /**
  * Computes the Cross-Fade transition duration in seconds for entering [toState].
  *
  * Initial playback uses `0f` (no outgoing pose to blend from). High-responsiveness interaction
- * states ([PetState.HELD], [PetState.HAPPY]) use a snappier `0.15f` blend, while regular state
- * transitions and returns to [PetState.IDLE] use a smooth `0.25f` blend.
+ * states ([PetState.HELD], [PetState.HAPPY]) use a responsive `0.25f` blend, regular state
+ * transitions use `0.35f`, and returns to [PetState.IDLE] use a gentle `0.45f` blend.
  */
 internal fun resolveTransitionDurationSeconds(
     toState: PetState,
@@ -359,7 +414,13 @@ internal fun resolveTransitionDurationSeconds(
     if (!hasActiveClip) return INITIAL_TRANSITION_DURATION_SECONDS
     return when (toState) {
         PetState.HELD, PetState.HAPPY -> INTERACTIVE_TRANSITION_DURATION_SECONDS
-        else -> STANDARD_TRANSITION_DURATION_SECONDS
+        PetState.IDLE -> RETURN_TO_IDLE_TRANSITION_DURATION_SECONDS
+        PetState.THINKING,
+        PetState.WORKING,
+        PetState.WAITING,
+        PetState.DONE,
+        PetState.ERROR,
+        PetState.SLEEPY -> STANDARD_TRANSITION_DURATION_SECONDS
     }
 }
 
@@ -425,6 +486,8 @@ internal class ClipPlaybackTracker<C>(
 
     val retiringControllerCount: Int
         get() = retiringBatches.sumOf { it.controllers.size }
+
+    fun activeControllersSnapshot(): List<C> = activeControllers.toList()
 
     fun syncToClip(
         targetClipName: String?,
@@ -509,7 +572,7 @@ internal class ClipPlaybackTracker<C>(
     }
 
     companion object {
-        const val DEFAULT_CROSSFADE_CLOSE_MARGIN_SECONDS: Float = 0.05f
+        const val DEFAULT_CROSSFADE_CLOSE_MARGIN_SECONDS: Float = 0.10f
         const val DEFAULT_MAX_RETIRING_BATCHES: Int = 6
     }
 }
@@ -798,6 +861,7 @@ class AgentStateSystem : System() {
         val availableClips: Set<String>,
         val playbackTracker: ClipPlaybackTracker<AnimationPlaybackController>,
         val onStateChanged: () -> Unit,
+        var syncedTransientEpoch: Long = 0L,
     )
 
     @MainThread
@@ -816,16 +880,51 @@ class AgentStateSystem : System() {
             )
             return
         }
+        val fromClip = record.playbackTracker.activeClipName
         val transitionDurationSeconds =
             resolveTransitionDurationSeconds(
                 toState = state,
-                hasActiveClip = record.playbackTracker.activeClipName != null,
+                hasActiveClip = fromClip != null,
             )
-        record.playbackTracker.syncToClip(
-            targetClipName = targetClip,
-            transitionDurationSeconds = transitionDurationSeconds,
-        )
+        val switched =
+            record.playbackTracker.syncToClip(
+                targetClipName = targetClip,
+                transitionDurationSeconds = transitionDurationSeconds,
+            )
+
+        val transientEpoch = record.stateMachine.transientEntryEpoch
+        if (transientEpoch != record.syncedTransientEpoch) {
+            record.syncedTransientEpoch = transientEpoch
+            val measuredDuration =
+                measureActiveClipDurationSeconds(record.playbackTracker.activeControllersSnapshot())
+            if (measuredDuration != null) {
+                record.stateMachine.applyMeasuredClipDuration(measuredDuration)
+            }
+        }
+
+        if (switched) {
+            val effectiveTransition = if (fromClip == null) 0f else transitionDurationSeconds
+            val stateDuration = record.stateMachine.remainingTimerSeconds
+            Log.i(
+                TAG,
+                "Switched clip for pet '${record.config.id}': fromClip=${fromClip ?: "<none>"}, " +
+                    "toClip=$targetClip, state=$state, transitionDuration=${effectiveTransition}s, " +
+                    "stateDuration=${stateDuration?.let { "${it}s" } ?: "sustained"}.",
+            )
+        }
     }
+
+    @MainThread
+    private fun measureActiveClipDurationSeconds(
+        controllers: List<AnimationPlaybackController>,
+    ): Float? =
+        resolveMeasuredTransientDurationSeconds(
+            controllers.mapNotNull { controller ->
+                runCatching {
+                    if (controller.valid) controller.getDuration() else null
+                }.getOrNull()
+            },
+        )
 
     @MainThread
     private fun disposeRecordSafely(record: PetVisualRecord) {

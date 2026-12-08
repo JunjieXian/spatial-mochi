@@ -23,6 +23,7 @@ captures/
 *.ap_
 *.aab
 output.json
+build-and-run.bat
 
 # IntelliJ
 *.iml
@@ -78,3 +79,4 @@ google-services.json
 # project dev file
 /assets
 /docs
+/relay-server/test

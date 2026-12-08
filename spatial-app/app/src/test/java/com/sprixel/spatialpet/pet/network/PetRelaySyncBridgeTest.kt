@@ -208,12 +208,12 @@ class PetRelaySyncBridgeTest {
         assertEquals(PetState.IDLE, machines.getValue("petA").tick(0.2f))
         assertEquals(PetState.IDLE, machines.getValue("petB").currentState)
 
-        // Remote HAPPY plays 1.8s and restores remoteBaseState (WORKING).
+        // Remote HAPPY plays 3.0s and restores remoteBaseState (WORKING).
         bridge.onRawMessage("""{"type":"state_update","tool":"codex","state":"working"}""")
         bridge.onRawMessage("""{"type":"state_update","tool":"codex","state":"happy"}""")
         assertEquals(PetState.HAPPY, machines.getValue("petA").currentState)
         assertEquals(PetState.WORKING, machines.getValue("petA").remoteBaseState)
-        assertEquals(PetState.HAPPY, machines.getValue("petA").tick(1.7f))
+        assertEquals(PetState.HAPPY, machines.getValue("petA").tick(2.9f))
         assertEquals(PetState.WORKING, machines.getValue("petA").tick(0.2f))
 
         // While petA is locally held, remote state updates do not interrupt HELD and apply on releaseHold().

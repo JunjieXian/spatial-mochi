@@ -39,7 +39,7 @@ class AgentStateSystemTest {
         assertTrue(PetState.DONE.isTransient)
         assertEquals(3.0f, PetState.DONE.defaultDurationSeconds ?: 0f, 1e-6f)
         assertTrue(PetState.HAPPY.isTransient)
-        assertEquals(1.8f, PetState.HAPPY.defaultDurationSeconds ?: 0f, 1e-6f)
+        assertEquals(3.0f, PetState.HAPPY.defaultDurationSeconds ?: 0f, 1e-6f)
         for (sustained in PetState.entries.filter { it != PetState.DONE && it != PetState.HAPPY }) {
             assertFalse("Expected $sustained to be sustained", sustained.isTransient)
             assertNull(sustained.defaultDurationSeconds)
@@ -61,21 +61,22 @@ class AgentStateSystemTest {
     fun remoteUpdatesDuringLocalReactionsRestoreTheLatestBaseOnExpiry() {
         val machine = PetAnimationStateMachine()
         machine.transitionTo(PetState.HAPPY)
-        assertEquals(PetState.HAPPY, machine.tick(1f))
+        assertEquals(PetState.HAPPY, machine.tick(1.8f))
         machine.applyRemoteState(PetState.HAPPY)
         machine.applyRemoteState(PetState.HELD)
         assertEquals(PetState.HELD, machine.remoteBaseState)
         machine.applyRemoteState(PetState.WORKING)
         assertEquals(PetState.HAPPY, machine.currentState)
         assertEquals(PetState.WORKING, machine.remoteBaseState)
-        assertEquals(PetState.WORKING, machine.tick(0.8f))
+        assertEquals(PetState.WORKING, machine.tick(1.25f))
 
         // Local HAPPY defers remote DONE, which resets remoteBaseState to IDLE on expiry
         machine.transitionTo(PetState.HAPPY)
         machine.applyRemoteState(PetState.DONE)
         assertEquals(PetState.HAPPY, machine.currentState)
         assertEquals(PetState.IDLE, machine.remoteBaseState)
-        assertEquals(PetState.IDLE, machine.tick(2.0f))
+        assertEquals(PetState.HAPPY, machine.tick(2.0f))
+        assertEquals(PetState.IDLE, machine.tick(1.05f))
 
         // Remote DONE is preempted immediately when a new sustained remote state arrives
         machine.applyRemoteState(PetState.DONE)
@@ -91,13 +92,13 @@ class AgentStateSystemTest {
         val machine = PetAnimationStateMachine(initialState = PetState.WORKING)
         machine.applyRemoteState(PetState.HAPPY)
         assertEquals(PetState.WORKING, machine.remoteBaseState)
-        assertEquals(PetState.HAPPY, machine.tick(1f))
+        assertEquals(PetState.HAPPY, machine.tick(1.8f))
 
         machine.applyRemoteState(PetState.WAITING)
         machine.applyRemoteState(PetState.SLEEPY)
         assertEquals(PetState.SLEEPY, machine.remoteBaseState)
         assertEquals(PetState.HAPPY, machine.currentState)
-        assertEquals(PetState.SLEEPY, machine.tick(0.8f))
+        assertEquals(PetState.SLEEPY, machine.tick(1.25f))
 
         machine.applyRemoteState(PetState.HAPPY)
         machine.applyRemoteState(PetState.DONE)
@@ -189,7 +190,7 @@ class AgentStateSystemTest {
     }
 
     @Test
-    fun resolveTransitionDurationSeconds_returnsZeroInitiallyAndSelectsSnappyOrSmoothDurations() {
+    fun resolveTransitionDurationSeconds_returnsZeroInitiallyAndSelectsTieredCrossFadeDurations() {
         for (state in PetState.entries) {
             assertEquals(
                 "Initial playback for $state must not cross-fade",
@@ -198,6 +199,10 @@ class AgentStateSystemTest {
                 1e-6f,
             )
         }
+
+        assertEquals(0.25f, INTERACTIVE_TRANSITION_DURATION_SECONDS, 1e-6f)
+        assertEquals(0.35f, STANDARD_TRANSITION_DURATION_SECONDS, 1e-6f)
+        assertEquals(0.45f, RETURN_TO_IDLE_TRANSITION_DURATION_SECONDS, 1e-6f)
 
         assertEquals(
             INTERACTIVE_TRANSITION_DURATION_SECONDS,
@@ -209,9 +214,13 @@ class AgentStateSystemTest {
             resolveTransitionDurationSeconds(toState = PetState.HAPPY, hasActiveClip = true),
             1e-6f,
         )
+        assertEquals(
+            RETURN_TO_IDLE_TRANSITION_DURATION_SECONDS,
+            resolveTransitionDurationSeconds(toState = PetState.IDLE, hasActiveClip = true),
+            1e-6f,
+        )
 
         for (state in listOf(
-            PetState.IDLE,
             PetState.THINKING,
             PetState.WORKING,
             PetState.WAITING,
@@ -243,6 +252,64 @@ class AgentStateSystemTest {
         val standard = buildAnimationPlayConfig(STANDARD_TRANSITION_DURATION_SECONDS)
         assertEquals(STANDARD_TRANSITION_DURATION_SECONDS, standard.transitionDuration, 1e-6f)
         assertEquals(AnimationTransitionMode.CROSSFADE, standard.transitionMode)
+
+        val returnToIdle = buildAnimationPlayConfig(RETURN_TO_IDLE_TRANSITION_DURATION_SECONDS)
+        assertEquals(RETURN_TO_IDLE_TRANSITION_DURATION_SECONDS, returnToIdle.transitionDuration, 1e-6f)
+        assertEquals(AnimationTransitionMode.CROSSFADE, returnToIdle.transitionMode)
+    }
+
+    @Test
+    fun resolveMeasuredTransientDurationSeconds_picksMaxValidDurationAndFiltersOutOfRange() {
+        assertNull(
+            resolveMeasuredTransientDurationSeconds(
+                listOf(Float.NaN, Float.POSITIVE_INFINITY, 0f, -2f, 0.19f, 30.01f),
+            ),
+        )
+        assertEquals(
+            3.033f,
+            resolveMeasuredTransientDurationSeconds(
+                listOf(0.15f, 2.5f, 3.033f, 35.0f, Float.NaN),
+            ) ?: 0f,
+            1e-6f,
+        )
+    }
+
+    @Test
+    fun stateMachine_transientDurationAlignsToMeasuredClipAndRespectsExplicitOverride() {
+        val stateMachine = PetAnimationStateMachine(initialState = PetState.IDLE)
+
+        // Default HAPPY uses 3.0s fallback, then aligns to measured 3.033s clip duration
+        stateMachine.transitionTo(PetState.HAPPY)
+        val initialEpoch = stateMachine.transientEntryEpoch
+        assertTrue(initialEpoch > 0L)
+        assertEquals(3.0f, stateMachine.remainingTimerSeconds ?: 0f, 1e-6f)
+        assertFalse(stateMachine.applyMeasuredClipDuration(0.1f))
+        assertFalse(stateMachine.applyMeasuredClipDuration(31f))
+        assertFalse(stateMachine.applyMeasuredClipDuration(Float.NaN))
+        assertTrue(stateMachine.applyMeasuredClipDuration(3.033f))
+        assertEquals(3.033f, stateMachine.remainingTimerSeconds ?: 0f, 1e-6f)
+
+        // Must NOT finish at 1.8s or 3.0s; completes only after full 3.033s clip plays
+        assertEquals(PetState.HAPPY, stateMachine.tick(1.8f))
+        // Deferred remote update during local HAPPY must not bump transientEntryEpoch
+        stateMachine.applyRemoteState(PetState.WORKING)
+        assertEquals(initialEpoch, stateMachine.transientEntryEpoch)
+        assertEquals(PetState.HAPPY, stateMachine.tick(1.2f))
+        assertEquals(PetState.WORKING, stateMachine.tick(0.05f))
+
+        // Remote DONE aligns to measured 3.033s clip duration
+        stateMachine.applyRemoteState(PetState.DONE)
+        assertTrue(stateMachine.transientEntryEpoch > initialEpoch)
+        assertTrue(stateMachine.applyMeasuredClipDuration(3.033f))
+        assertEquals(PetState.DONE, stateMachine.tick(3.0f))
+        assertEquals(PetState.IDLE, stateMachine.tick(0.05f))
+
+        // Explicit custom duration passed to transitionTo must not be overwritten by measured duration
+        stateMachine.transitionTo(PetState.HAPPY, durationSeconds = 1.25f)
+        assertFalse(stateMachine.applyMeasuredClipDuration(3.033f))
+        assertEquals(1.25f, stateMachine.remainingTimerSeconds ?: 0f, 1e-6f)
+        assertEquals(PetState.HAPPY, stateMachine.tick(1.2f))
+        assertEquals(PetState.IDLE, stateMachine.tick(0.06f))
     }
 
     @Test
@@ -318,14 +385,42 @@ class AgentStateSystemTest {
         assertTrue(closedControllers.isEmpty())
         assertEquals(1, tracker.retiringControllerCount)
 
-        // Advance past cross-fade duration + close margin -> outgoing controller closes cleanly
-        tracker.advanceTimers(INTERACTIVE_TRANSITION_DURATION_SECONDS + 0.06f)
+        // Advance past cross-fade duration + default close margin (0.10s) -> outgoing controller closes cleanly
+        tracker.advanceTimers(INTERACTIVE_TRANSITION_DURATION_SECONDS + 0.05f)
+        assertTrue(closedControllers.isEmpty())
+        assertEquals(1, tracker.retiringControllerCount)
+
+        tracker.advanceTimers(0.06f)
         assertEquals(1, closedControllers.size)
         val retiredIdle = closedControllers.single()
         assertEquals("Idle", retiredIdle.clipName)
         assertEquals(0, retiredIdle.stopCount)
         assertEquals(1, retiredIdle.closeCount)
         assertEquals(0, tracker.retiringControllerCount)
+
+        // Return to IDLE uses 0.45s cross-fade and retires Happy without calling stop()
+        stateMachine.tick(3.1f)
+        assertEquals(PetState.IDLE, stateMachine.currentState)
+        val returnDuration =
+            resolveTransitionDurationSeconds(stateMachine.currentState, hasActiveClip = true)
+        assertEquals(RETURN_TO_IDLE_TRANSITION_DURATION_SECONDS, returnDuration, 1e-6f)
+        assertTrue(tracker.syncToClip("Idle", returnDuration))
+        assertEquals(
+            listOf(
+                "Idle" to 0f,
+                "Happy_Bounce" to INTERACTIVE_TRANSITION_DURATION_SECONDS,
+                "Idle" to RETURN_TO_IDLE_TRANSITION_DURATION_SECONDS,
+            ),
+            startedCalls,
+        )
+        tracker.advanceTimers(RETURN_TO_IDLE_TRANSITION_DURATION_SECONDS + 0.05f)
+        assertEquals(1, closedControllers.size)
+        tracker.advanceTimers(0.06f)
+        assertEquals(2, closedControllers.size)
+        val retiredHappy = closedControllers.last()
+        assertEquals("Happy_Bounce", retiredHappy.clipName)
+        assertEquals(0, retiredHappy.stopCount)
+        assertEquals(1, retiredHappy.closeCount)
     }
 
     @Test
@@ -482,7 +577,7 @@ class AgentStateSystemTest {
     fun stateMachine_autoReturnsTimedHappyAndDoneUsingStateMetadataAndGuardsInvalidDt() {
         val stateMachine = PetAnimationStateMachine(initialState = PetState.IDLE)
 
-        // HAPPY defaults to 1.8s
+        // HAPPY defaults to 3.0s
         stateMachine.transitionTo(PetState.HAPPY)
         assertEquals(PetState.HAPPY, stateMachine.currentState)
         assertTrue(stateMachine.hasActiveTimer)
@@ -500,8 +595,8 @@ class AgentStateSystemTest {
         )
 
         // Advance part-way, then past timeout -> returns to IDLE
-        assertEquals(PetState.HAPPY, stateMachine.tick(1.0f))
-        assertEquals(PetState.IDLE, stateMachine.tick(0.85f))
+        assertEquals(PetState.HAPPY, stateMachine.tick(1.8f))
+        assertEquals(PetState.IDLE, stateMachine.tick(1.25f))
         assertFalse(stateMachine.hasActiveTimer)
 
         // DONE defaults to 3.0s
@@ -531,11 +626,11 @@ class AgentStateSystemTest {
         assertEquals(PetState.WORKING, stateMachine.currentState)
         assertEquals(PetState.WORKING, stateMachine.remoteBaseState)
 
-        // Remote HAPPY plays 1.8s without overwriting remoteBaseState (WORKING)
+        // Remote HAPPY plays 3.0s without overwriting remoteBaseState (WORKING)
         stateMachine.applyRemoteState(PetState.HAPPY)
         assertEquals(PetState.HAPPY, stateMachine.currentState)
         assertEquals(PetState.WORKING, stateMachine.remoteBaseState)
-        assertEquals(PetState.HAPPY, stateMachine.tick(1.7f))
+        assertEquals(PetState.HAPPY, stateMachine.tick(2.9f))
         assertEquals(PetState.WORKING, stateMachine.tick(0.2f))
 
         // Remote HELD and SLEEPY update remoteBaseState and switch immediately without locking locallyHeld

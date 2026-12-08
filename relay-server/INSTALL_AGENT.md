@@ -1,77 +1,78 @@
-# SpatialPet Relay — AI Agent 安装与运维清单
+# SpatialPet Relay — AI Agent Installation & Operations Checklist
 
-本文档面向 **Claude Code / Codex / DeepSeek Harness (`dsh`)** 等自主编码 Agent。请严格按顺序执行以下检查与命令；所有安装/卸载操作均保持幂等，并在修改已有用户配置文件前自动创建 `.spatialpet.bak` 备份。
+This document is intended for autonomous coding agents such as **Claude Code / Codex / DeepSeek Harness (`dsh`)**. Please execute the following checks and commands strictly in order. All install and uninstall operations are idempotent and automatically create a `.spatialpet.bak` backup before modifying any existing user configuration files.
 
-## 1. 安全边界（必须遵守）
+## 1. Safety Boundaries (Mandatory)
 
-1. **禁止修改 `spatial-app/` 代码**，除非用户明确要求调试头显端。
-2. **禁止强杀用户的桌面端 Agent 进程**（例如 `DeepSeek Harness.exe`），也禁止读取或打印任何密钥文件（如 `~/.dsh/.credentials.yaml`）。
-3. 如果用户只要求接入特定工具（如 `--tool dsh`），只传该 `--tool`；未指定时使用默认的 `--tool auto` 自动探测本机存在的目录。
+1. Only pull or download the `relay/` folder from the repository. Never build `spatial-app/`, and do not install Android Studio, JDK, or Gradle on the user's machine.
+2. **Do not modify any code** unless the user explicitly requests development or debugging.
+3. **Never force-kill the user's desktop Agent processes** (e.g., `DeepSeek Harness.exe`), and never read or print any credential files (such as `~/.dsh/.credentials.yaml`).
+4. If the user only asks to integrate a specific tool (e.g., `--tool dsh`), pass only that `--tool` value; otherwise, use the default `--tool auto` to automatically detect existing local directories.
 
-## 2. 执行步骤
+## 2. Execution Steps
 
-在仓库的 `relay-server/` 目录下执行：
+Run the following commands from the repository's `relay-server/` directory:
 
-### Step 1：前置检查
+### Step 1: Prerequisite Check
 
 ```sh
 node -v
 ```
 
-确认 Node.js 主版本 `>= 24`。若未安装或版本低于 24，停止并提示用户升级 Node.js 24.x。
+Verify that the Node.js major version is `>= 24`. If Node.js is not installed or its version is below 24, stop and prompt the user to upgrade to Node.js 24.x.
 
-### Step 2：安装依赖
+### Step 2: Install Dependencies
 
 ```sh
 npm install
 ```
 
-### Step 3：预览并配置 Harness Hook/插件
+### Step 3: Preview and Configure Harness Hooks / Plugins
 
-先预览（不修改任何文件）：
+Preview first (without modifying any files):
 
 ```sh
 node ./bin/spatialpet-relay.mjs setup --dry-run
 ```
 
-确认目标工具无误后执行实际接入（按需附加 `--tool auto|dsh|claude-code|codex|all`）：
+After confirming the target tools are correct, run the actual integration (append `--tool auto|dsh|claude-code|codex|all` as needed):
 
 ```sh
 node ./bin/spatialpet-relay.mjs setup
 ```
 
-### Step 4：后台启动 Relay 服务
+### Step 4: Start the Relay Service in the Background
 
 ```sh
 node ./bin/spatialpet-relay.mjs start --daemon
 ```
 
-> **Windows 常驻与隔离说明**：
-> - 在 Windows 下由 AI Agent 子进程调用 `start --daemon` 时，CLI 会自动通过 WMI `Win32_Process.Create`（`ShowWindow = 0`）直接孵化 `node.exe` 并附带 `--log-file`，使其脱离父进程可能携带的 `JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE` Windows Job Object，不会在命令结束后被连带杀死；若 WMI 不可用则自动降级为 `detached spawn`。
-> - 默认状态目录为 `~/.spatialpet-relay/`（含 `relay.pid` 与 `relay.log`），可通过 `SPATIALPET_RELAY_HOME` 环境变量覆盖以进行隔离测试或多实例运行；`start` / `stop` / `status` / `doctor` 会自动清理已失效的过期 `relay.pid`。
+> **Windows Background Persistence & Isolation Notes**:
+>
+> - When `start --daemon` is invoked from an AI Agent subprocess on Windows, the CLI automatically spawns `node.exe` directly with `--log-file` via WMI `Win32_Process.Create` (`ShowWindow = 0`). This detaches it from any `JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE` Windows Job Object inherited from the parent process, preventing it from being terminated when the command exits. If WMI is unavailable, it automatically falls back to `detached spawn`.
+> - The default state directory is `~/.spatialpet-relay/` (containing `relay.pid` and `relay.log`), which can be overridden via the `SPATIALPET_RELAY_HOME` environment variable for isolated testing or multi-instance runs. `start` / `stop` / `status` / `doctor` automatically clean up stale `relay.pid` files.
 
-### Step 5：验证服务与接入状态
+### Step 5: Verify Service and Integration Status
 
 ```sh
 node ./bin/spatialpet-relay.mjs doctor --probe
 node ./bin/spatialpet-relay.mjs status
 ```
 
-确认所有 `doctor` 检查项均返回 `[OK]`，并从 `status` 输出中读取本机局域网 IPv4 地址。
+Confirm that all `doctor` checks return `[OK]`, and read the machine's local LAN IPv4 address from the `status` output.
 
-## 3. 向用户汇报结果
+## 3. Report Results to the User
 
-完成上述步骤后，清晰向用户提供以下信息：
+After completing the steps above, clearly provide the user with the following information:
 
-1. **已接入的工具列表**及备份文件位置（`*.spatialpet.bak`）。
-2. **是否需要重启客户端**：
-   - **DeepSeek Harness (`dsh`)**：虽然 profile `cordis.patch.yml` 启用了 HMR 监听，但如果桌面端未加载到新插入的本地插件或正在运行旧会话，建议用户重启一次 `DeepSeek Harness.exe` 以确保插件完全生效。
-   - **Claude Code / Codex**：新建会话或下次触发 hook 时自动读取新配置。
-3. **PICO 端连接地址**：
-   - PICO 模拟器：`ws://10.0.2.2:8765/ws`
-   - PICO 真机：`ws://<status 输出的局域网 IP>:8765/ws`
-   - 本地调试页：`http://127.0.0.1:8765/debug`
-4. **卸载命令**（方便用户随时还原）：
+1. **List of integrated tools** and the locations of backup files (`*.spatialpet.bak`).
+2. **Whether a client restart is required**:
+   - **DeepSeek Harness (`dsh`)**: Although the `cordis.patch.yml` profile has HMR watching enabled, if the desktop client has not picked up the newly added local plugin or is running an existing session, recommend that the user restart `DeepSeek Harness.exe` once to ensure the plugin takes full effect.
+   - **Claude Code / Codex**: New configurations are picked up automatically when starting a new session or on the next hook trigger.
+3. **PICO Connection Endpoints**:
+   - PICO Emulator: `ws://10.0.2.2:8765/ws`
+   - PICO Physical Device: `ws://<LAN IP from status output>:8765/ws`
+4. **Uninstall Commands** (so the user can revert at any time):
    ```sh
    node ./bin/spatialpet-relay.mjs uninstall
    node ./bin/spatialpet-relay.mjs stop

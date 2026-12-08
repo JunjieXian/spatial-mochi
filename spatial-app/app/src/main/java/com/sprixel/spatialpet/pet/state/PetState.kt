@@ -33,7 +33,7 @@ enum class PetState(
 
     // Interaction extension states (3)
     HELD("held", PetStateCategory.INTERACTION),
-    HAPPY("happy", PetStateCategory.INTERACTION, defaultDurationSeconds = 1.8f),
+    HAPPY("happy", PetStateCategory.INTERACTION, defaultDurationSeconds = 3.0f),
     SLEEPY("sleepy", PetStateCategory.INTERACTION),
     ;
 

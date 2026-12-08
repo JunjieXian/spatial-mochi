@@ -12,6 +12,7 @@
 
 def Xform "Root"
 {
+    reorder nameChildren = ["Environment_v1", "Anchor_PetProxy"]
     quatf xformOp:orient = (1, 0, 0, 0) (
         customData = {
             float3 euler = (0, 0, 0)
@@ -21,74 +22,68 @@ def Xform "Root"
     float3 xformOp:translate = (0, 0, 0)
     uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient", "xformOp:scale"]
 
-    def Plane "SM_Plane" (
-        prepend apiSchemas = ["MaterialBindingAPI"]
+    def "Environment_v1" (
+        prepend references = @../Assets/ItemProps/Environment_v1.usdc@
     )
     {
-        uniform token axis = "Y"
-        custom double cornerRadius = 0.019999999552965164
-        float3[] extent = [(-0.2, 0, -0.1), (0.2, 0, 0.1)]
-        double length = 0.4000000059604645
-        rel material:binding = </Root/SM_Plane/DefaultMaterial> (
-            bindMaterialAs = "weakerThanDescendants"
-        )
-        double width = 0.20000000298023224
-        quatf xformOp:orient = (1, 0, 0, 0) (
-            customData = {
-                float3 euler = (0, 0, 0)
-            }
-        )
-        float3 xformOp:scale = (1, 1, 1)
+        quatf xformOp:orient = (0.7071068, -0.7071067, 0, 0)
+        float3 xformOp:scale = (0.12, 0.12, 0.12)
         float3 xformOp:translate = (0, -0.2, 0)
         uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient", "xformOp:scale"]
 
-        def Material "DefaultMaterial" (
-            customData = {
-                string materialType = "PHYSICALLY_BASED"
-            }
-        )
+        over "Rug"
         {
-            token outputs:surface.connect = </Root/SM_Plane/DefaultMaterial/DefaultSurfaceShader.outputs:surface>
-
-            def Shader "DefaultSurfaceShader"
+            over "Rug_Mesh"
             {
-                uniform token info:id = "UsdPreviewSurface"
-                token outputs:surface
+                def SpatialComponent "CollisionComponent"
+                {
+                    uniform token info:id = "CollisionComponent"
+                    uint64 info:typeId = 10170138008305910195
+
+                    def SpatialStruct "shapes0"
+                    {
+                        float3 center = (0, 0, 0.016077787)
+                        uint64 id = 11
+                        uint64 info:typeId = 4878244361267076049
+                        bool isConvexMesh = 1
+                        quatf rotation = (1, 0, 0, 0)
+                        float3 size = (3.241919, 1.9420208, 0.032155573)
+                        token type = "BOX"
+
+                        def SpatialStruct "mesh"
+                        {
+                            uint64 info:typeId = 7578755580861454209
+                            uint64 parent_resource_id = 0
+                            uint64 resource_id = 0
+                        }
+                    }
+                }
             }
         }
 
-        def Cube "Cube" (
-            prepend apiSchemas = ["MaterialBindingAPI"]
-        )
+        over "_materials"
         {
-            float3[] extent = [(-0.0255, -0.0255, -0.0255), (0.0255, 0.0255, 0.0255)]
-            rel material:binding = </Root/SM_Plane/Cube/DefaultMaterial> (
-                bindMaterialAs = "weakerThanDescendants"
+            reorder nameChildren = ["Mat_Rug_Body", "Mat_Rug_Border", "Mat_Rug_Stitch", "Mat_Periwinkle_Blue", "Mat_Cream_Frame", "Mat_Book_Navy", "Mat_Book_Pages", "Mat_Book_GoldTrim", "Mat_Ceramic_Pot", "Mat_Plant_Soil", "Mat_Plant_Stem", "Mat_Plant_Leaf", "Mat_Mug_Water", "Mat_Book_Slate", "Mat_Wood_Honey", "Mat_SlateBlue_Foot", "Mat_Monitor_Screen", "Mat_UI_Gold", "Mat_UI_Badge", "Mat_UI_White", "Mat_UI_Bar", "Mat_Chair_Fabric", "Mat_Chair_Piping", "Mat_Keycap_Ivory", "Mat_Toon_Outline"]
+            over "Mat_Rug_Body" (
+                customData = {
+                    string renderQualityMode = "STANDARD"
+                    string shaderGraphGuid = "9e08790d-5754-43f6-9210-e4c4d0cfe496"
+                }
             )
-            double size = 0.050999999046325684
+            {
+            }
+        }
+
+        over "Plant"
+        {
             quatf xformOp:orient = (1, 0, 0, 0) (
                 customData = {
                     float3 euler = (0, 0, 0)
                 }
             )
             float3 xformOp:scale = (1, 1, 1)
-            float3 xformOp:translate = (-0.076323465, 0.024634507, -0.055394508)
+            double3 xformOp:translate = (-1.2643208503723145, 0.6134006381034851, 0.020989850163459778)
             uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient", "xformOp:scale"]
-
-            def Material "DefaultMaterial" (
-                customData = {
-                    string materialType = "PHYSICALLY_BASED"
-                }
-            )
-            {
-                token outputs:surface.connect = </Root/SM_Plane/Cube/DefaultMaterial/DefaultSurfaceShader.outputs:surface>
-
-                def Shader "DefaultSurfaceShader"
-                {
-                    uniform token info:id = "UsdPreviewSurface"
-                    token outputs:surface
-                }
-            }
 
             def SpatialComponent "CollisionComponent"
             {
@@ -97,12 +92,12 @@ def Xform "Root"
 
                 def SpatialStruct "shapes0"
                 {
-                    float3 center = (0, 0, 0)
-                    uint64 id = 34
+                    float3 center = (0, 0, 0.15)
+                    uint64 id = 12
                     uint64 info:typeId = 4878244361267076049
                     bool isConvexMesh = 1
                     quatf rotation = (1, 0, 0, 0)
-                    float3 size = (0.051, 0.051, 0.051)
+                    float3 size = (0.4, 0.4, 0.3)
                     token type = "BOX"
 
                     def SpatialStruct "mesh"
@@ -115,86 +110,110 @@ def Xform "Root"
             }
         }
 
-        def Cylinder "Cylinder" (
-            prepend apiSchemas = ["MaterialBindingAPI"]
-        )
+        over "Desk"
         {
-            uniform token axis = "Y"
-            float3[] extent = [(-0.02, -0.050000004, -0.02), (0.02, 0.050000004, 0.02)]
-            double height = 0.10000000149011612
-            rel material:binding = </Root/SM_Plane/Cylinder/DefaultMaterial> (
-                bindMaterialAs = "weakerThanDescendants"
-            )
-            double radius = 0.019999999552965164
-            quatf xformOp:orient = (1, 0, 0, 0) (
-                customData = {
-                    float3 euler = (0, 0, 0)
-                }
-            )
-            float3 xformOp:scale = (1, 1, 1)
-            float3 xformOp:translate = (0.052075673, 0.049173668, -0.051318616)
-            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient", "xformOp:scale"]
-
-            def Material "DefaultMaterial" (
-                customData = {
-                    string materialType = "PHYSICALLY_BASED"
-                }
-            )
+            over "Desk_Mesh"
             {
-                token outputs:surface.connect = </Root/SM_Plane/Cylinder/DefaultMaterial/DefaultSurfaceShader.outputs:surface>
-
-                def Shader "DefaultSurfaceShader"
+                def SpatialComponent "CollisionComponent"
                 {
-                    uniform token info:id = "UsdPreviewSurface"
-                    token outputs:surface
-                }
-            }
+                    uniform token info:id = "CollisionComponent"
+                    uint64 info:typeId = 10170138008305910195
 
-            def SpatialComponent "CollisionComponent"
-            {
-                uniform token info:id = "CollisionComponent"
-                uint64 info:typeId = 10170138008305910195
-
-                def SpatialStruct "shapes0"
-                {
-                    float3 center = (0, -1.8626451e-9, 0)
-                    uint64 id = 35
-                    uint64 info:typeId = 4878244361267076049
-                    bool isConvexMesh = 1
-                    quatf rotation = (1, 0, 0, 0)
-                    float3 size = (0.04, 0.10000001, 0.04)
-                    token type = "BOX"
-
-                    def SpatialStruct "mesh"
+                    def SpatialStruct "shapes0"
                     {
-                        uint64 info:typeId = 7578755580861454209
-                        uint64 parent_resource_id = 0
-                        uint64 resource_id = 0
+                        float3 center = (0, 0, 0.25)
+                        uint64 id = 13
+                        uint64 info:typeId = 4878244361267076049
+                        bool isConvexMesh = 1
+                        quatf rotation = (1, 0, 0, 0)
+                        float3 size = (1.2800001, 0.66, 0.5)
+                        token type = "BOX"
+
+                        def SpatialStruct "mesh"
+                        {
+                            uint64 info:typeId = 7578755580861454209
+                            uint64 parent_resource_id = 0
+                            uint64 resource_id = 0
+                        }
                     }
                 }
             }
         }
 
-        def SpatialComponent "CollisionComponent"
+        over "Monitor"
         {
-            uniform token info:id = "CollisionComponent"
-            uint64 info:typeId = 10170138008305910195
-
-            def SpatialStruct "shapes0"
+            over "Monitor_Mesh"
             {
-                float3 center = (0, 0, 0)
-                uint64 id = 36
-                uint64 info:typeId = 4878244361267076049
-                bool isConvexMesh = 1
-                quatf rotation = (1, 0, 0, 0)
-                float3 size = (0.4, 0.004, 0.2)
-                token type = "BOX"
-
-                def SpatialStruct "mesh"
+                def SpatialComponent "CollisionComponent"
                 {
-                    uint64 info:typeId = 7578755580861454209
-                    uint64 parent_resource_id = 0
-                    uint64 resource_id = 0
+                    uniform token info:id = "CollisionComponent"
+                    uint64 info:typeId = 10170138008305910195
+
+                    def SpatialStruct "shapes0"
+                    {
+                        float3 center = (0, 0, 0.22749999)
+                        uint64 id = 14
+                        uint64 info:typeId = 4878244361267076049
+                        bool isConvexMesh = 1
+                        quatf rotation = (1, 0, 0, 0)
+                        float3 size = (0.52, 0.145, 0.45499998)
+                        token type = "BOX"
+
+                        def SpatialStruct "mesh"
+                        {
+                            uint64 info:typeId = 7578755580861454209
+                            uint64 parent_resource_id = 0
+                            uint64 resource_id = 0
+                        }
+                    }
+                }
+            }
+        }
+
+        over "Chair"
+        {
+            over "Chair_Mesh"
+            {
+                def SpatialComponent "CollisionComponent"
+                {
+                    uniform token info:id = "CollisionComponent"
+                    uint64 info:typeId = 10170138008305910195
+
+                    def SpatialStruct "shapes0"
+                    {
+                        float3 center = (0, 0.01, 0.16)
+                        uint64 id = 15
+                        uint64 info:typeId = 4878244361267076049
+                        bool isConvexMesh = 1
+                        quatf rotation = (1, 0, 0, 0)
+                        float3 size = (0.42, 0.46, 0.32)
+                        token type = "BOX"
+
+                        def SpatialStruct "mesh"
+                        {
+                            uint64 info:typeId = 7578755580861454209
+                            uint64 parent_resource_id = 0
+                            uint64 resource_id = 0
+                        }
+                    }
+
+                    def SpatialStruct "shapes1"
+                    {
+                        float3 center = (0, -0.2, 0.433)
+                        uint64 id = 16
+                        uint64 info:typeId = 4878244361267076049
+                        bool isConvexMesh = 1
+                        quatf rotation = (1, 0, 0, 0)
+                        float3 size = (0.42, 0.1, 0.26)
+                        token type = "BOX"
+
+                        def SpatialStruct "mesh"
+                        {
+                            uint64 info:typeId = 7578755580861454209
+                            uint64 parent_resource_id = 0
+                            uint64 resource_id = 0
+                        }
+                    }
                 }
             }
         }
@@ -202,10 +221,19 @@ def Xform "Root"
 
     def Xform "Anchor_PetProxy"
     {
+        quatf xformOp:orient = (1, 0, 0, 0) (
+            customData = {
+                float3 euler = (0, 0, 0)
+            }
+        )
+        float3 xformOp:scale = (1, 1, 1)
+        float3 xformOp:translate = (0, 0, 0.04)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient", "xformOp:scale"]
+
         def SpatialCustomComponent "SpatialCustomComponent"
         {
             uniform token info:id = "SpatialCustomComponent"
-            string jsonPayload = '{"components":[{"data":{"configPath":"pets/deepseek.json","initialState":"IDLE"},"packageName":"com.sprixel.spatialpet.pet.components","type":"AgentStateComponent"},{"data":{"grabEnabled":true,"touchEnabled":true},"packageName":"com.sprixel.spatialpet.pet.components","type":"InteractionComponent"},{"data":{"gravity":4.199999809265137,"gravityEnabled":true,"moveSpeed":0.23999999463558197},"packageName":"com.sprixel.spatialpet.pet.components","type":"LocomotionComponent"}]}'
+            string jsonPayload = '{"components":[{"data":{"configPath":"pets/deepseek.json","harnessTool":"","initialState":"IDLE"},"packageName":"com.sprixel.spatialpet.pet.components","type":"AgentStateComponent"},{"data":{"grabEnabled":true,"touchEnabled":true},"packageName":"com.sprixel.spatialpet.pet.components","type":"InteractionComponent"},{"data":{"gravity":4.199999809265137,"gravityEnabled":true,"moveSpeed":0.23999999463558197},"packageName":"com.sprixel.spatialpet.pet.components","type":"LocomotionComponent"}]}'
         }
     }
 }
