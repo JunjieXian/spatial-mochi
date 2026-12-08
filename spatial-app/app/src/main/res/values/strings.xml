@@ -26,18 +26,32 @@
 
     <string name="settings_open_cd">Open settings</string>
     <string name="settings_close_cd">Close settings</string>
+    <string name="settings_back_cd">Back</string>
     <string name="settings_title">Settings</string>
     <string name="settings_tab_pet">Pet</string>
     <string name="settings_tab_connection">Connection</string>
     <string name="settings_tab_language">Language</string>
     <string name="settings_selected_cd">Selected</string>
 
-    <string name="settings_pet_section_title">Active Pet</string>
-    <string name="settings_pet_section_subtitle">Loaded from app pet configuration files (assets/pets/*.json)</string>
-    <string name="settings_pet_empty">No pet configuration files found in assets/pets/.</string>
+    <string name="settings_pet_section_title">Pets</string>
+    <string name="settings_pet_section_subtitle">Select a pet to adjust its settings.</string>
+    <string name="settings_pet_empty">No pets available.</string>
     <string name="settings_pet_bound_tool">Harness: %1$s</string>
-    <string name="settings_pet_local_only">Local interaction only</string>
-    <string name="settings_pet_load_error">Failed to load the selected pet model.</string>
+    <string name="settings_pet_local_only">No Harness linked</string>
+    <string name="settings_pet_card_active_summary">Active · %1$s</string>
+    <string name="settings_pet_load_error">Failed to load pet model.</string>
+    <string name="settings_pet_detail_status_title">Status</string>
+    <string name="settings_pet_detail_status_active">Currently shown in space</string>
+    <string name="settings_pet_detail_status_inactive">Not shown in space</string>
+    <string name="settings_pet_detail_status_switching">Switching pet...</string>
+    <string name="settings_pet_detail_active_badge">Active</string>
+    <string name="settings_pet_detail_activate">Set Active</string>
+    <string name="settings_pet_harness_section_title">Harness Tool</string>
+    <string name="settings_pet_harness_section_subtitle">Choose which desktop tool drives this pet.</string>
+    <string name="settings_pet_harness_dropdown_cd">Select Harness tool</string>
+    <string name="settings_pet_harness_unselected">Select Harness</string>
+    <string name="settings_pet_harness_change_hint">Tap to change tool</string>
+    <string name="settings_pet_harness_unbound_hint">Tap to choose a tool</string>
 
     <string name="settings_conn_status_connected">Connected</string>
     <string name="settings_conn_status_connecting">Connecting...</string>
@@ -49,7 +63,7 @@
     <string name="settings_conn_discovery_scan">Scan</string>
     <string name="settings_conn_discovery_stop">Stop</string>
     <string name="settings_conn_discovery_scanning">Scanning local network for relay servers...</string>
-    <string name="settings_conn_discovery_empty">No relay server found on LAN. Make sure spatialpet-relay is running, or enter its IP manually below.</string>
+    <string name="settings_conn_discovery_empty">No desktop relay found on LAN. Make sure it is running or enter its address below.</string>
     <string name="settings_conn_source_udp">LAN UDP</string>
     <string name="settings_conn_source_local">Local / Emulator</string>
     <string name="settings_conn_source_scan">LAN Scan</string>
@@ -67,7 +81,7 @@
     <string name="settings_conn_error_unsupported_scheme">Only ws:// and wss:// schemes are supported.</string>
 
     <string name="settings_lang_section_title">Display Language</string>
-    <string name="settings_lang_section_subtitle">Switch UI language immediately without restarting the app.</string>
+    <string name="settings_lang_section_subtitle">Choose the app display language.</string>
     <string name="settings_lang_zh_desc">Chinese (Simplified)</string>
     <string name="settings_lang_en_desc">English</string>
 </resources>

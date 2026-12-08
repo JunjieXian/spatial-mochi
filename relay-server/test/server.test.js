@@ -68,9 +68,10 @@ async function start(t) {
 
 test("tool normalization keeps arbitrary IDs and resolves all built-in aliases", () => {
   const groups = {
-    dsh: ["dsh", "DeepSeek", "  DeepSeek__Harness  ", "\uFEFFDeepSeek\u2003Harness\u00A0"],
+    dsh: ["dsh", "DeepSeek", "  DeepSeek__Harness  ", "deepseekharness", "DeepSeekHarness", "\uFEFFDeepSeek\u2003Harness\u00A0"],
     codex: ["CoDeX", "OpenAI Codex", "codex-cli", "--OpenAI_- Codex__"],
     "claude-code": ["claude-code", "  CLAUDE ", "claudecode", "claude\u2028code"],
+    antigravity: ["antigravity", "Antigravity", "Google Antigravity", "agy"],
     "my-custom-tool": ["  My\t__Custom  Tool  "],
     cursor: ["CURSOR"],
     opencode: ["opencode"],

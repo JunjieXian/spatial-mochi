@@ -1,10 +1,13 @@
 const aliases = new Map([
   ["deepseek", "dsh"],
   ["deepseek-harness", "dsh"],
+  ["deepseekharness", "dsh"],
   ["openai-codex", "codex"],
   ["codex-cli", "codex"],
   ["claude", "claude-code"],
   ["claudecode", "claude-code"],
+  ["google-antigravity", "antigravity"],
+  ["agy", "antigravity"],
 ]);
 
 export const HARNESS_STATES = Object.freeze(["idle", "thinking", "working", "waiting", "done", "error"]);

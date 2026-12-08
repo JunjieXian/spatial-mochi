@@ -19,17 +19,23 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
 import com.pico.spatial.ui.design.Icon
+import com.pico.spatial.ui.design.IconButton
+import com.pico.spatial.ui.design.IconButtonDefaults
+import com.pico.spatial.ui.design.PicoTheme
+import com.pico.spatial.ui.design.R as SpatialUiDesignR
 import com.pico.spatial.ui.design.SegmentControl
 import com.pico.spatial.ui.design.SegmentControlDefaults
 import com.pico.spatial.ui.design.SegmentItem
 import com.pico.spatial.ui.design.Text
 import com.pico.spatial.ui.design.containerCornerRadius
 import com.pico.spatial.ui.design.icons.PicoIcons
+import com.pico.spatial.ui.design.icons.outlined.ArrowLeft
 import com.pico.spatial.ui.design.icons.outlined.Cube
 import com.pico.spatial.ui.design.icons.outlined.Planet
 import com.pico.spatial.ui.design.icons.outlined.Wifi
@@ -51,13 +57,15 @@ enum class SettingsTab {
 }
 
 /**
- * SpatialUI Settings [Sheet] allowing headset users to pick a pet config, connect to the
- * desktop Harness relay (via LAN auto-discovery or manual IP entry), and switch UI language.
+ * SpatialUI Settings [Sheet] allowing headset users to manage pets via a two-level drill-down
+ * flow, connect to the desktop relay, and switch UI language.
  */
 @Composable
 internal fun SettingsSheet(
     availablePets: List<PetCatalogEntry>,
     selectedPetConfigPath: String,
+    selectedHarnessTool: String,
+    petHarnessTools: Map<String, String>,
     petLoadState: PetModelLoadState,
     isSwitchingPet: Boolean,
     relayEnabled: Boolean,
@@ -69,6 +77,7 @@ internal fun SettingsSheet(
     discoveredServers: List<DiscoveredRelayServer>,
     currentLanguage: AppLanguage,
     onSelectPet: (String) -> Unit,
+    onSelectHarnessTool: (petConfigPath: String, toolId: String) -> Unit,
     onRetryLoadPet: () -> Unit,
     onToggleRelayEnabled: (Boolean) -> Unit,
     onConnectRelay: (String) -> Unit,
@@ -78,6 +87,14 @@ internal fun SettingsSheet(
     onDismiss: () -> Unit,
 ) {
     var selectedTab by remember { mutableStateOf(SettingsTab.PET) }
+    var detailPetConfigPath by remember { mutableStateOf<String?>(null) }
+    val detailPet =
+        remember(availablePets, detailPetConfigPath) {
+            detailPetConfigPath?.let { path ->
+                availablePets.firstOrNull { it.configPath.equals(path, ignoreCase = true) }
+            }
+        }
+    val activeDetailPet = if (selectedTab == SettingsTab.PET) detailPet else null
 
     LaunchedEffect(selectedTab) {
         if (selectedTab == SettingsTab.CONNECTION && !isScanningLan && !hasScannedLan) {
@@ -88,103 +105,215 @@ internal fun SettingsSheet(
     Sheet(
         modifier = Modifier.width(560.dp),
         properties = DialogProperties(dismissOnBackPress = true, dismissOnClickOutside = false),
-        onDismissRequest = onDismiss,
+        onDismissRequest = {
+            if (activeDetailPet != null) {
+                detailPetConfigPath = null
+            } else {
+                onDismiss()
+            }
+        },
         cornerRadius = 20.dp,
         contentPadding = PaddingValues(start = 28.dp, top = 0.dp, end = 28.dp, bottom = 24.dp),
         contentSpace = 16.dp,
+        leadingAction = {
+            if (activeDetailPet != null) {
+                SheetHeaderBackButton(
+                    contentDescription = appString(R.string.settings_back_cd),
+                    onClick = { detailPetConfigPath = null },
+                )
+            } else {
+                SheetHeaderCloseButton(
+                    contentDescription = appString(R.string.settings_close_cd),
+                    onClick = onDismiss,
+                )
+            }
+        },
+        trailingAction =
+            if (activeDetailPet != null) {
+                {
+                    SheetHeaderCloseButton(
+                        contentDescription = appString(R.string.settings_close_cd),
+                        onClick = onDismiss,
+                    )
+                }
+            } else {
+                null
+            },
         title = {
             Text(
-                text = appString(R.string.settings_title),
+                text = activeDetailPet?.profile?.name ?: appString(R.string.settings_title),
                 fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
         },
     ) {
-        val segmentSize = SegmentControlDefaults.Regular
-        SegmentControl(
-            modifier =
-                Modifier
-                    .fillMaxWidth()
-                    .height(segmentSize.height),
-            cornerRadius = segmentSize.containerCornerRadius(),
-        ) {
-            for (tab in SettingsTab.entries) {
-                val label =
-                    when (tab) {
-                        SettingsTab.PET -> appString(R.string.settings_tab_pet)
-                        SettingsTab.CONNECTION -> appString(R.string.settings_tab_connection)
-                        SettingsTab.LANGUAGE -> appString(R.string.settings_tab_language)
-                    }
-                val icon =
-                    when (tab) {
-                        SettingsTab.PET -> PicoIcons.Outlined.Cube
-                        SettingsTab.CONNECTION -> PicoIcons.Outlined.Wifi
-                        SettingsTab.LANGUAGE -> PicoIcons.Outlined.Planet
-                    }
-                SegmentItem(
-                    selected = selectedTab == tab,
-                    onClick = { selectedTab = tab },
-                    textStyle = segmentSize.textStyle(),
-                    contentPadding = segmentSize.itemContentPadding(),
-                    title = {
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Icon(
-                                imageVector = icon,
-                                contentDescription = null,
-                                modifier = Modifier.size(16.dp),
-                            )
-                            Text(
-                                text = label,
-                                maxLines = 1,
-                                softWrap = false,
-                                overflow = TextOverflow.Ellipsis,
-                            )
+        if (activeDetailPet == null) {
+            val segmentSize = SegmentControlDefaults.Regular
+            SegmentControl(
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .height(segmentSize.height),
+                cornerRadius = segmentSize.containerCornerRadius(),
+            ) {
+                for (tab in SettingsTab.entries) {
+                    val label =
+                        when (tab) {
+                            SettingsTab.PET -> appString(R.string.settings_tab_pet)
+                            SettingsTab.CONNECTION -> appString(R.string.settings_tab_connection)
+                            SettingsTab.LANGUAGE -> appString(R.string.settings_tab_language)
                         }
-                    },
-                )
+                    val icon =
+                        when (tab) {
+                            SettingsTab.PET -> PicoIcons.Outlined.Cube
+                            SettingsTab.CONNECTION -> PicoIcons.Outlined.Wifi
+                            SettingsTab.LANGUAGE -> PicoIcons.Outlined.Planet
+                        }
+                    SegmentItem(
+                        selected = selectedTab == tab,
+                        onClick = {
+                            detailPetConfigPath = null
+                            selectedTab = tab
+                        },
+                        textStyle = segmentSize.textStyle(),
+                        contentPadding = segmentSize.itemContentPadding(),
+                        title = {
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Icon(
+                                    imageVector = icon,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp),
+                                )
+                                Text(
+                                    text = label,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        },
+                    )
+                }
             }
         }
 
-        Column(
-            modifier =
-                Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 300.dp, max = 420.dp)
-                    .verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            when (selectedTab) {
-                SettingsTab.PET ->
-                    PetSettingsSection(
-                        availablePets = availablePets,
-                        selectedPetConfigPath = selectedPetConfigPath,
-                        petLoadState = petLoadState,
-                        isSwitchingPet = isSwitchingPet,
-                        onSelectPet = onSelectPet,
-                        onRetryLoadPet = onRetryLoadPet,
-                    )
-                SettingsTab.CONNECTION ->
-                    ConnectionSettingsSection(
-                        relayEnabled = relayEnabled,
-                        relayServerUrl = relayServerUrl,
-                        relayConnectionState = relayConnectionState,
-                        relayLastError = relayLastError,
-                        isScanningLan = isScanningLan,
-                        hasScannedLan = hasScannedLan,
-                        discoveredServers = discoveredServers,
-                        onToggleRelayEnabled = onToggleRelayEnabled,
-                        onConnectRelay = onConnectRelay,
-                        onStartLanScan = onStartLanScan,
-                        onStopLanScan = onStopLanScan,
-                    )
-                SettingsTab.LANGUAGE ->
-                    LanguageSettingsSection(
-                        currentLanguage = currentLanguage,
-                        onSelectLanguage = onSelectLanguage,
-                    )
+        if (activeDetailPet != null) {
+            val isDetailPetActive = activeDetailPet.configPath.equals(selectedPetConfigPath, ignoreCase = true)
+            val detailPetTool =
+                if (isDetailPetActive && selectedHarnessTool.isNotBlank()) {
+                    selectedHarnessTool
+                } else {
+                    petHarnessTools[activeDetailPet.configPath] ?: activeDetailPet.profile.defaultHarnessTool
+                }
+            Column(
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 300.dp, max = 420.dp)
+                        .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                PetDetailSection(
+                    pet = activeDetailPet,
+                    isActivePet = isDetailPetActive,
+                    harnessTool = detailPetTool,
+                    petLoadState = petLoadState,
+                    isSwitchingPet = isSwitchingPet,
+                    onActivatePet = onSelectPet,
+                    onSelectHarnessTool = { toolId ->
+                        onSelectHarnessTool(activeDetailPet.configPath, toolId)
+                    },
+                    onRetryLoadPet = onRetryLoadPet,
+                )
+            }
+        } else {
+            Column(
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 300.dp, max = 420.dp)
+                        .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                when (selectedTab) {
+                    SettingsTab.PET ->
+                        PetListSection(
+                            availablePets = availablePets,
+                            selectedPetConfigPath = selectedPetConfigPath,
+                            selectedHarnessTool = selectedHarnessTool,
+                            petHarnessTools = petHarnessTools,
+                            petLoadState = petLoadState,
+                            isSwitchingPet = isSwitchingPet,
+                            onOpenPetDetail = { configPath -> detailPetConfigPath = configPath },
+                            onRetryLoadPet = onRetryLoadPet,
+                        )
+                    SettingsTab.CONNECTION ->
+                        ConnectionSettingsSection(
+                            relayEnabled = relayEnabled,
+                            relayServerUrl = relayServerUrl,
+                            relayConnectionState = relayConnectionState,
+                            relayLastError = relayLastError,
+                            isScanningLan = isScanningLan,
+                            hasScannedLan = hasScannedLan,
+                            discoveredServers = discoveredServers,
+                            onToggleRelayEnabled = onToggleRelayEnabled,
+                            onConnectRelay = onConnectRelay,
+                            onStartLanScan = onStartLanScan,
+                            onStopLanScan = onStopLanScan,
+                        )
+                    SettingsTab.LANGUAGE ->
+                        LanguageSettingsSection(
+                            currentLanguage = currentLanguage,
+                            onSelectLanguage = onSelectLanguage,
+                        )
+                }
             }
         }
+    }
+}
+
+@Composable
+private fun SheetHeaderBackButton(
+    contentDescription: String,
+    onClick: () -> Unit,
+) {
+    IconButton(
+        onClick = onClick,
+        colors =
+            IconButtonDefaults.iconButtonColors(
+                containerColor = PicoTheme.colorScheme.fillTertiary,
+                contentColor = PicoTheme.colorScheme.labelPrimary,
+            ),
+        size = IconButtonDefaults.Small,
+    ) {
+        Icon(
+            imageVector = PicoIcons.Outlined.ArrowLeft,
+            contentDescription = contentDescription,
+        )
+    }
+}
+
+@Composable
+private fun SheetHeaderCloseButton(
+    contentDescription: String,
+    onClick: () -> Unit,
+) {
+    IconButton(
+        onClick = onClick,
+        colors =
+            IconButtonDefaults.iconButtonColors(
+                containerColor = PicoTheme.colorScheme.fillTertiary,
+                contentColor = PicoTheme.colorScheme.labelPrimary,
+            ),
+        size = IconButtonDefaults.Small,
+    ) {
+        Icon(
+            painter = painterResource(id = SpatialUiDesignR.drawable.ic_sui_close),
+            contentDescription = contentDescription,
+        )
     }
 }

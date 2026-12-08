@@ -15,7 +15,7 @@ private val MULTI_HYPHEN_REGEX = Regex("-+")
  * Normalizes a harness tool identifier:
  * - trims and lowercases
  * - converts consecutive whitespace or `_` to `-`
- * - maps known aliases (`dsh`, `codex`, `claude-code`)
+ * - maps known aliases (`dsh`, `codex`, `claude-code`, `antigravity`)
  * - returns `""` when blank (meaning unbound / local-only pet)
  */
 fun normalizeToolId(raw: String): String {
@@ -27,9 +27,10 @@ fun normalizeToolId(raw: String): String {
             .trim('-')
     if (collapsed.isEmpty()) return ""
     return when (collapsed) {
-        "dsh", "deepseek", "deepseek-harness" -> "dsh"
+        "dsh", "deepseek", "deepseek-harness", "deepseekharness" -> "dsh"
         "codex", "openai-codex", "codex-cli" -> "codex"
         "claude-code", "claude", "claudecode" -> "claude-code"
+        "antigravity", "google-antigravity", "agy" -> "antigravity"
         else -> collapsed
     }
 }

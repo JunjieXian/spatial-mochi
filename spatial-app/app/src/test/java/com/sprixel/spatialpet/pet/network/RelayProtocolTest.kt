@@ -20,6 +20,8 @@ class RelayProtocolTest {
         assertEquals("dsh", normalizeToolId("  DeepSeek  "))
         assertEquals("dsh", normalizeToolId("deepseek_harness"))
         assertEquals("dsh", normalizeToolId("DeepSeek   Harness"))
+        assertEquals("dsh", normalizeToolId("deepseekharness"))
+        assertEquals("dsh", normalizeToolId("DeepSeekHarness"))
         assertEquals("dsh", normalizeToolId("\uFEFFDeepSeek\u2003Harness\u00A0"))
 
         assertEquals("codex", normalizeToolId("codex"))
@@ -33,7 +35,37 @@ class RelayProtocolTest {
         assertEquals("claude-code", normalizeToolId("claude_code"))
         assertEquals("claude-code", normalizeToolId("claude\u2028code"))
 
+        assertEquals("antigravity", normalizeToolId("antigravity"))
+        assertEquals("antigravity", normalizeToolId("Antigravity"))
+        assertEquals("antigravity", normalizeToolId("Google Antigravity"))
+        assertEquals("antigravity", normalizeToolId("agy"))
+
         assertEquals("my-custom-tool", normalizeToolId("  My_Custom  Tool "))
+    }
+
+    @Test
+    fun harnessToolOption_exposesSupportedOptionsAndResolvesAliases() {
+        assertEquals(
+            listOf("claude-code", "codex", "dsh", "antigravity"),
+            HarnessToolOption.entries.map { it.toolId },
+        )
+        assertEquals(
+            listOf("Claude Code", "Codex", "DeepSeek Harness", "Antigravity"),
+            HarnessToolOption.entries.map { it.displayName },
+        )
+
+        assertEquals(HarnessToolOption.CLAUDE_CODE, HarnessToolOption.fromToolIdOrNull("Claude"))
+        assertEquals(HarnessToolOption.CODEX, HarnessToolOption.fromToolIdOrNull("openai_codex"))
+        assertEquals(HarnessToolOption.DEEPSEEK_HARNESS, HarnessToolOption.fromToolIdOrNull("deepseekharness"))
+        assertEquals(HarnessToolOption.ANTIGRAVITY, HarnessToolOption.fromToolIdOrNull("Antigravity"))
+        assertNull(HarnessToolOption.fromToolIdOrNull("unknown-tool"))
+        assertNull(HarnessToolOption.fromToolIdOrNull("   "))
+
+        assertEquals("DeepSeek Harness", HarnessToolOption.displayNameForToolId("deepseek"))
+        assertEquals("Claude Code", HarnessToolOption.displayNameForToolId("claudecode"))
+        assertEquals("Antigravity", HarnessToolOption.displayNameForToolId("agy"))
+        assertEquals("cursor", HarnessToolOption.displayNameForToolId("Cursor"))
+        assertEquals("", HarnessToolOption.displayNameForToolId("  "))
     }
 
     @Test

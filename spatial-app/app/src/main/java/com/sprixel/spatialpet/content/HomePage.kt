@@ -94,6 +94,7 @@ fun HomePage() {
                     scope = coroutineScope,
                     compositionContext = compositionContext,
                     initialPetConfigPath = initial.selectedPetConfigPath,
+                    initialHarnessTool = initial.selectedHarnessTool,
                     initialRelayConfig =
                         defaultRelayConfig.copy(
                             serverUrl = initial.relayServerUrl,
@@ -270,9 +271,13 @@ fun HomePage() {
             if (showSettings) {
                 val activePetPath =
                     scene.selectedPetConfigPath.ifBlank { settings.selectedPetConfigPath }
+                val activeHarnessTool =
+                    scene.selectedHarnessTool.ifBlank { settings.selectedHarnessTool }
                 SettingsSheet(
                     availablePets = availablePets,
                     selectedPetConfigPath = activePetPath,
+                    selectedHarnessTool = activeHarnessTool,
+                    petHarnessTools = settings.petHarnessTools,
                     petLoadState = scene.loadState,
                     isSwitchingPet = scene.isSwitchingPet,
                     relayEnabled = settings.relayEnabled,
@@ -285,7 +290,16 @@ fun HomePage() {
                     currentLanguage = settings.language,
                     onSelectPet = { configPath ->
                         settingsRepository.selectPet(configPath)
-                        scene.selectPet(configPath)
+                        val updated = settingsRepository.settings.value
+                        scene.selectPet(updated.selectedPetConfigPath, updated.selectedHarnessTool)
+                    },
+                    onSelectHarnessTool = { configPath, toolId ->
+                        settingsRepository.selectHarnessToolForPet(configPath, toolId)
+                        val updated = settingsRepository.settings.value
+                        val activePath = scene.selectedPetConfigPath.ifBlank { updated.selectedPetConfigPath }
+                        if (configPath.equals(activePath, ignoreCase = true)) {
+                            scene.selectHarnessTool(updated.selectedHarnessTool)
+                        }
                     },
                     onRetryLoadPet = scene::retryLoad,
                     onToggleRelayEnabled = { enabled ->

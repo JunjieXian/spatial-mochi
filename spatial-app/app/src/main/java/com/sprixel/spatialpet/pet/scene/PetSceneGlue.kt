@@ -42,6 +42,7 @@ import com.sprixel.spatialpet.pet.network.RelayConfig
 import com.sprixel.spatialpet.pet.network.RelayConnectionState
 import com.sprixel.spatialpet.pet.network.RelayPetBinding
 import com.sprixel.spatialpet.pet.network.RelayWebSocketClient
+import com.sprixel.spatialpet.pet.network.normalizeToolId
 import com.sprixel.spatialpet.pet.network.resolveBoundTool
 import com.sprixel.spatialpet.pet.state.AgentStateSystem
 import com.sprixel.spatialpet.pet.state.PetState
@@ -89,6 +90,7 @@ internal class PetSceneGlue(
     private val scope: CoroutineScope,
     private val compositionContext: CompositionContext? = null,
     initialPetConfigPath: String? = null,
+    initialHarnessTool: String? = null,
     initialRelayConfig: RelayConfig = RelayConfig.loadFromAssets(context.assets),
 ) {
     private val assets: AssetManager = context.assets
@@ -97,6 +99,11 @@ internal class PetSceneGlue(
 
     var selectedPetConfigPath by mutableStateOf(
         initialPetConfigPath?.let(PetProfileCatalog::normalizeConfigPath).orEmpty(),
+    )
+        private set
+
+    var selectedHarnessTool by mutableStateOf(
+        normalizeToolId(initialHarnessTool.orEmpty()),
     )
         private set
 
@@ -202,14 +209,25 @@ internal class PetSceneGlue(
     }
 
     @MainThread
-    fun selectPet(configPath: String) {
+    fun selectPet(
+        configPath: String,
+        harnessTool: String? = null,
+    ) {
         if (disposed) return
         val normalized = PetProfileCatalog.normalizeConfigPath(configPath)
         if (normalized.isEmpty()) return
-        if (normalized == selectedPetConfigPath && loadState == PetModelLoadState.READY && !isSwitchingPet) {
+        val normalizedTool = harnessTool?.let(::normalizeToolId)
+        if (normalized == selectedPetConfigPath &&
+            (normalizedTool == null || normalizedTool == selectedHarnessTool) &&
+            loadState == PetModelLoadState.READY &&
+            !isSwitchingPet
+        ) {
             return
         }
         selectedPetConfigPath = normalized
+        if (normalizedTool != null) {
+            selectedHarnessTool = normalizedTool
+        }
 
         val scene = loadedScene
         if (scene == null) {
@@ -244,6 +262,7 @@ internal class PetSceneGlue(
 
                         val stateComp = proxy.components[AgentStateComponent::class.java]
                         stateComp?.configPath = normalized
+                        stateComp?.harnessTool = selectedHarnessTool
 
                         val bubbleState = mutableStateOf(PetBubbleUiState())
                         val visual = agent.loadPet(proxy, assets) {
@@ -255,6 +274,9 @@ internal class PetSceneGlue(
                         val size = visual.normalizedHalfExtents
                         val componentTool = stateComp?.harnessTool
                         val resolvedTool = resolveBoundTool(componentTool, visual.defaultHarnessTool)
+                        if (selectedHarnessTool.isBlank()) {
+                            selectedHarnessTool = resolvedTool
+                        }
                         val replacement =
                             BoundPet(
                                 entity = proxy,
@@ -277,15 +299,7 @@ internal class PetSceneGlue(
                         activeScene.pets[0] = replacement
                         layouts.invalidate()
                         applyBounds(activeScene)
-                        relayBridge.updateBindings(
-                            activeScene.pets.map { pet ->
-                                RelayPetBinding(
-                                    pet = pet.entity,
-                                    petId = pet.petId,
-                                    tool = pet.harnessTool,
-                                )
-                            },
-                        )
+                        syncRelayBindings(activeScene)
                         loadState = PetModelLoadState.READY
                         Log.i(
                             TAG,
@@ -302,6 +316,26 @@ internal class PetSceneGlue(
                     }
                 }
             }
+    }
+
+    @MainThread
+    fun selectHarnessTool(toolId: String) {
+        if (disposed) return
+        val normalized = normalizeToolId(toolId)
+        if (normalized.isEmpty()) return
+        val scene = loadedScene
+        val primaryPet = scene?.pets?.firstOrNull()
+        if (normalized == selectedHarnessTool && primaryPet?.harnessTool == normalized) return
+        selectedHarnessTool = normalized
+        if (scene == null || primaryPet == null) return
+
+        primaryPet.entity.components[AgentStateComponent::class.java]?.harnessTool = normalized
+        primaryPet.harnessTool = normalized
+        // Reset state/bubble metadata from the previous tool before syncing; any cached state for
+        // `normalized` in relayBridge is applied immediately inside syncRelayBindings.
+        agent.applyRemoteState(primaryPet.entity, PetState.IDLE, detail = "", tool = "")
+        syncRelayBindings(scene)
+        Log.i(TAG, "Bound primary pet '${primaryPet.petId}' to harness tool '$normalized'.")
     }
 
     fun attach(view: SpatialViewContent) {
@@ -364,8 +398,13 @@ internal class PetSceneGlue(
 
             for ((index, proxy) in proxies.withIndex()) {
                 val stateComp = proxy.components[AgentStateComponent::class.java]
-                if (index == 0 && selectedPetConfigPath.isNotBlank() && stateComp != null) {
-                    stateComp.configPath = selectedPetConfigPath
+                if (index == 0 && stateComp != null) {
+                    if (selectedPetConfigPath.isNotBlank()) {
+                        stateComp.configPath = selectedPetConfigPath
+                    }
+                    if (selectedHarnessTool.isNotBlank()) {
+                        stateComp.harnessTool = selectedHarnessTool
+                    }
                 }
                 val bubbleState = mutableStateOf(PetBubbleUiState())
                 val visual = agent.loadPet(proxy, assets) {
@@ -373,15 +412,18 @@ internal class PetSceneGlue(
                     bubbleState.value = resolvePetBubbleUiState(agent.getVisualStatus(proxy))
                 }
                 bubbleState.value = resolvePetBubbleUiState(agent.getVisualStatus(proxy))
-                if (index == 0) {
-                    currentPetState = agent.getState(proxy)
-                }
-                if (index == 0 && selectedPetConfigPath.isBlank() && stateComp != null) {
-                    selectedPetConfigPath = PetProfileCatalog.normalizeConfigPath(stateComp.configPath)
-                }
                 val size = visual.normalizedHalfExtents
                 val componentTool = stateComp?.harnessTool
                 val resolvedTool = resolveBoundTool(componentTool, visual.defaultHarnessTool)
+                if (index == 0) {
+                    currentPetState = agent.getState(proxy)
+                    if (selectedPetConfigPath.isBlank() && stateComp != null) {
+                        selectedPetConfigPath = PetProfileCatalog.normalizeConfigPath(stateComp.configPath)
+                    }
+                    if (selectedHarnessTool.isBlank()) {
+                        selectedHarnessTool = resolvedTool
+                    }
+                }
                 val pet = BoundPet(
                     entity = proxy,
                     petId = visual.petId,
@@ -404,15 +446,7 @@ internal class PetSceneGlue(
             currentCoroutineContext().ensureActive()
             view.addEntity(root)
             applyBounds(attempt)
-            relayBridge.updateBindings(
-                attempt.pets.map { pet ->
-                    RelayPetBinding(
-                        pet = pet.entity,
-                        petId = pet.petId,
-                        tool = pet.harnessTool,
-                    )
-                },
-            )
+            syncRelayBindings(attempt)
             loadedScene = attempt
             Log.i(
                 TAG,
@@ -536,6 +570,18 @@ internal class PetSceneGlue(
         content = null
     }
 
+    private fun syncRelayBindings(scene: LoadedEditorScene) {
+        relayBridge.updateBindings(
+            scene.pets.map { pet ->
+                RelayPetBinding(
+                    pet = pet.entity,
+                    petId = pet.petId,
+                    tool = pet.harnessTool,
+                )
+            },
+        )
+    }
+
     private fun releaseLoadedScene() {
         relayBridge.clearBindings()
         currentPetState = PetState.IDLE
@@ -623,7 +669,7 @@ internal class PetSceneGlue(
     private class BoundPet(
         val entity: Entity,
         val petId: String,
-        val harnessTool: String,
+        var harnessTool: String,
         val halfExtents: SpatialVec3,
         val surfaceQuery: EditorSurfaceHeightQuery,
         val bubbleState: MutableState<PetBubbleUiState>,

@@ -4,6 +4,7 @@ const titles = new Map([
   ["dsh", "DeepSeek Harness"],
   ["codex", "Codex"],
   ["claude-code", "Claude Code"],
+  ["antigravity", "Antigravity"],
 ]);
 const hooks = new Map([
   ["claude-code", ["hook_event_name", ["PreToolUse", "PermissionRequest", "Stop"]]],

@@ -3,6 +3,7 @@ package com.sprixel.spatialpet.ui.settings
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -42,31 +43,41 @@ import com.pico.spatial.ui.design.Switch
 import com.pico.spatial.ui.design.Text
 import com.pico.spatial.ui.design.TextField
 import com.pico.spatial.ui.design.icons.PicoIcons
+import com.pico.spatial.ui.design.icons.outlined.ArrowDown
+import com.pico.spatial.ui.design.icons.outlined.ArrowRight
+import com.pico.spatial.ui.design.icons.outlined.ArrowUp
 import com.pico.spatial.ui.design.icons.outlined.Check
 import com.pico.spatial.ui.design.icons.outlined.Cube
 import com.pico.spatial.ui.design.icons.outlined.Link
 import com.pico.spatial.ui.design.icons.outlined.Planet
 import com.pico.spatial.ui.design.icons.outlined.Wifi
+import com.pico.spatial.ui.design.menu.Menu
+import com.pico.spatial.ui.design.menu.MenuItem
+import com.pico.spatial.ui.design.menu.MenuItemDefaults
 import com.sprixel.spatialpet.R
 import com.sprixel.spatialpet.pet.config.PetCatalogEntry
 import com.sprixel.spatialpet.pet.network.DiscoveredRelayServer
 import com.sprixel.spatialpet.pet.network.DiscoverySource
+import com.sprixel.spatialpet.pet.network.HarnessToolOption
 import com.sprixel.spatialpet.pet.network.RelayAddressError
 import com.sprixel.spatialpet.pet.network.RelayAddressParseResult
 import com.sprixel.spatialpet.pet.network.RelayAddressParser
 import com.sprixel.spatialpet.pet.network.RelayConnectionState
+import com.sprixel.spatialpet.pet.network.normalizeToolId
 import com.sprixel.spatialpet.pet.scene.PetModelLoadState
 import com.sprixel.spatialpet.settings.AppLanguage
 import com.sprixel.spatialpet.settings.appString
 import com.sprixel.spatialpet.ui.RelayStatusDot
 
 @Composable
-internal fun PetSettingsSection(
+internal fun PetListSection(
     availablePets: List<PetCatalogEntry>,
     selectedPetConfigPath: String,
+    selectedHarnessTool: String,
+    petHarnessTools: Map<String, String>,
     petLoadState: PetModelLoadState,
     isSwitchingPet: Boolean,
-    onSelectPet: (String) -> Unit,
+    onOpenPetDetail: (String) -> Unit,
     onRetryLoadPet: () -> Unit,
 ) {
     Column(
@@ -84,12 +95,24 @@ internal fun PetSettingsSection(
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 for (entry in availablePets) {
                     val isSelected = entry.configPath.equals(selectedPetConfigPath, ignoreCase = true)
-                    val tool = entry.profile.defaultHarnessTool.trim()
-                    val toolSummary =
-                        if (tool.isNotEmpty()) {
-                            appString(R.string.settings_pet_bound_tool, tool)
+                    val rawTool =
+                        if (isSelected && selectedHarnessTool.isNotBlank()) {
+                            selectedHarnessTool
+                        } else {
+                            petHarnessTools[entry.configPath] ?: entry.profile.defaultHarnessTool
+                        }
+                    val displayTool = HarnessToolOption.displayNameForToolId(rawTool)
+                    val toolLabel =
+                        if (displayTool.isNotEmpty()) {
+                            appString(R.string.settings_pet_bound_tool, displayTool)
                         } else {
                             appString(R.string.settings_pet_local_only)
+                        }
+                    val supportingText =
+                        if (isSelected) {
+                            appString(R.string.settings_pet_card_active_summary, toolLabel)
+                        } else {
+                            toolLabel
                         }
                     val shape = RoundedCornerShape(14.dp)
                     val itemBg =
@@ -103,7 +126,7 @@ internal fun PetSettingsSection(
                             Modifier
                                 .fillMaxWidth()
                                 .semantics { selected = isSelected }
-                                .clickable(enabled = !isSwitchingPet) { onSelectPet(entry.configPath) },
+                                .clickable { onOpenPetDetail(entry.configPath) },
                         shape = shape,
                         padding = PaddingValues(16.dp),
                         colors =
@@ -130,31 +153,40 @@ internal fun PetSettingsSection(
                         },
                         supportingContent = {
                             Text(
-                                text = "$toolSummary · ${entry.configPath}",
-                                maxLines = 2,
+                                text = supportingText,
+                                maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
                         },
                         trailingContent =
-                            when {
-                                isSelected && isSwitchingPet -> {
-                                    {
-                                        CircularProgressIndicator(
-                                            progressSize = CircularProgressDefaults.Small,
-                                        )
-                                    }
+                            if (isSelected && isSwitchingPet) {
+                                {
+                                    CircularProgressIndicator(
+                                        progressSize = CircularProgressDefaults.Small,
+                                    )
                                 }
-                                isSelected -> {
-                                    {
+                            } else {
+                                {
+                                    Row(
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        if (isSelected) {
+                                            Icon(
+                                                imageVector = PicoIcons.Outlined.Check,
+                                                contentDescription = appString(R.string.settings_selected_cd),
+                                                modifier = Modifier.size(18.dp),
+                                                tint = PicoTheme.colorScheme.passable,
+                                            )
+                                        }
                                         Icon(
-                                            imageVector = PicoIcons.Outlined.Check,
-                                            contentDescription = appString(R.string.settings_selected_cd),
-                                            modifier = Modifier.size(20.dp),
-                                            tint = PicoTheme.colorScheme.passable,
+                                            imageVector = PicoIcons.Outlined.ArrowRight,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(18.dp),
+                                            tint = PicoTheme.colorScheme.labelSecondary,
                                         )
                                     }
                                 }
-                                else -> null
                             },
                     )
                 }
@@ -162,28 +194,291 @@ internal fun PetSettingsSection(
         }
 
         if (petLoadState == PetModelLoadState.FAILED) {
-            Row(
+            PetLoadErrorBanner(onRetryLoadPet = onRetryLoadPet)
+        }
+    }
+}
+
+@Composable
+internal fun PetDetailSection(
+    pet: PetCatalogEntry,
+    isActivePet: Boolean,
+    harnessTool: String,
+    petLoadState: PetModelLoadState,
+    isSwitchingPet: Boolean,
+    onActivatePet: (String) -> Unit,
+    onSelectHarnessTool: (String) -> Unit,
+    onRetryLoadPet: () -> Unit,
+) {
+    val statusDesc =
+        when {
+            isActivePet && isSwitchingPet -> appString(R.string.settings_pet_detail_status_switching)
+            isActivePet -> appString(R.string.settings_pet_detail_status_active)
+            else -> appString(R.string.settings_pet_detail_status_inactive)
+        }
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        ListItem(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(14.dp),
+            padding = PaddingValues(16.dp),
+            colors =
+                ListItemDefaults.listItemColors(
+                    backgroundColor =
+                        if (isActivePet) {
+                            PicoTheme.colorScheme.fillSecondary
+                        } else {
+                            PicoTheme.colorScheme.fillTertiary
+                        },
+                    headlineColor = PicoTheme.colorScheme.labelPrimary,
+                    supportingColor = PicoTheme.colorScheme.labelSecondary,
+                    leadingColor = PicoTheme.colorScheme.labelPrimary,
+                    trailingColor = PicoTheme.colorScheme.labelPrimary,
+                ),
+            leadingContent = {
+                Icon(
+                    imageVector = PicoIcons.Outlined.Cube,
+                    contentDescription = null,
+                    modifier = Modifier.size(22.dp),
+                )
+            },
+            headlineContent = {
+                Text(
+                    text = appString(R.string.settings_pet_detail_status_title),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            },
+            supportingContent = {
+                Text(
+                    text = statusDesc,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            },
+            trailingContent =
+                when {
+                    isActivePet && isSwitchingPet -> {
+                        {
+                            CircularProgressIndicator(
+                                progressSize = CircularProgressDefaults.Small,
+                            )
+                        }
+                    }
+                    isActivePet -> {
+                        {
+                            Row(
+                                modifier =
+                                    Modifier
+                                        .clip(RoundedCornerShape(999.dp))
+                                        .background(PicoTheme.colorScheme.fillTertiary)
+                                        .padding(horizontal = 10.dp, vertical = 4.dp),
+                                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Icon(
+                                    imageVector = PicoIcons.Outlined.Check,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(14.dp),
+                                    tint = PicoTheme.colorScheme.passable,
+                                )
+                                Text(
+                                    text = appString(R.string.settings_pet_detail_active_badge),
+                                    style = PicoTheme.typography.labelMedium,
+                                    color = PicoTheme.colorScheme.labelPrimary,
+                                )
+                            }
+                        }
+                    }
+                    else -> {
+                        {
+                            Button(
+                                onClick = { onActivatePet(pet.configPath) },
+                                size = ButtonDefaults.Small,
+                                enabled = !isSwitchingPet,
+                            ) {
+                                Text(text = appString(R.string.settings_pet_detail_activate))
+                            }
+                        }
+                    }
+                },
+        )
+
+        if (isActivePet && petLoadState == PetModelLoadState.FAILED) {
+            PetLoadErrorBanner(onRetryLoadPet = onRetryLoadPet)
+        }
+
+        HorizontalDivider()
+
+        HarnessToolDropdownSection(
+            petConfigPath = pet.configPath,
+            selectedHarnessTool = harnessTool,
+            enabled = !(isActivePet && isSwitchingPet),
+            onSelectHarnessTool = onSelectHarnessTool,
+        )
+    }
+}
+
+@Composable
+private fun PetLoadErrorBanner(onRetryLoadPet: () -> Unit) {
+    Row(
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(12.dp))
+                .background(PicoTheme.colorScheme.fillTertiary)
+                .padding(horizontal = 14.dp, vertical = 10.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = appString(R.string.settings_pet_load_error),
+            style = PicoTheme.typography.bodySmall,
+            color = PicoTheme.colorScheme.error,
+            modifier = Modifier.weight(1f),
+        )
+        Spacer(Modifier.width(12.dp))
+        Button(
+            onClick = onRetryLoadPet,
+            size = ButtonDefaults.Small,
+        ) {
+            Text(text = appString(R.string.pet_action_retry))
+        }
+    }
+}
+
+@Composable
+private fun HarnessToolDropdownSection(
+    petConfigPath: String,
+    selectedHarnessTool: String,
+    enabled: Boolean,
+    onSelectHarnessTool: (String) -> Unit,
+) {
+    var harnessMenuExpanded by remember(petConfigPath) { mutableStateOf(false) }
+    val normalizedSelectedTool = normalizeToolId(selectedHarnessTool)
+    val selectedDisplayName =
+        HarnessToolOption
+            .displayNameForToolId(normalizedSelectedTool)
+            .ifEmpty { appString(R.string.settings_pet_harness_unselected) }
+    val selectedSubtitle =
+        if (normalizedSelectedTool.isNotEmpty()) {
+            appString(R.string.settings_pet_harness_change_hint)
+        } else {
+            appString(R.string.settings_pet_harness_unbound_hint)
+        }
+
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        SectionHeader(
+            title = appString(R.string.settings_pet_harness_section_title),
+            subtitle = appString(R.string.settings_pet_harness_section_subtitle),
+        )
+
+        Box(modifier = Modifier.fillMaxWidth()) {
+            ListItem(
                 modifier =
                     Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(PicoTheme.colorScheme.fillTertiary)
-                        .padding(horizontal = 14.dp, vertical = 10.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = appString(R.string.settings_pet_load_error),
-                    style = PicoTheme.typography.bodySmall,
-                    color = PicoTheme.colorScheme.error,
-                    modifier = Modifier.weight(1f),
-                )
-                Spacer(Modifier.width(12.dp))
-                Button(
-                    onClick = onRetryLoadPet,
-                    size = ButtonDefaults.Small,
+                        .clickable(enabled = enabled) {
+                            harnessMenuExpanded = !harnessMenuExpanded
+                        },
+                shape = RoundedCornerShape(14.dp),
+                padding = PaddingValues(16.dp),
+                colors =
+                    ListItemDefaults.listItemColors(
+                        backgroundColor =
+                            if (harnessMenuExpanded) {
+                                PicoTheme.colorScheme.fillSecondary
+                            } else {
+                                PicoTheme.colorScheme.fillTertiary
+                            },
+                        headlineColor = PicoTheme.colorScheme.labelPrimary,
+                        supportingColor = PicoTheme.colorScheme.labelSecondary,
+                        leadingColor = PicoTheme.colorScheme.labelPrimary,
+                        trailingColor = PicoTheme.colorScheme.labelPrimary,
+                    ),
+                leadingContent = {
+                    Icon(
+                        imageVector = PicoIcons.Outlined.Link,
+                        contentDescription = null,
+                        modifier = Modifier.size(20.dp),
+                    )
+                },
+                headlineContent = {
+                    Text(
+                        text = selectedDisplayName,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                },
+                supportingContent = {
+                    Text(
+                        text = selectedSubtitle,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                },
+                trailingContent = {
+                    Icon(
+                        imageVector =
+                            if (harnessMenuExpanded) {
+                                PicoIcons.Outlined.ArrowUp
+                            } else {
+                                PicoIcons.Outlined.ArrowDown
+                            },
+                        contentDescription = appString(R.string.settings_pet_harness_dropdown_cd),
+                        modifier = Modifier.size(20.dp),
+                    )
+                },
+            )
+
+            if (harnessMenuExpanded) {
+                Menu(
+                    onDismissRequest = { harnessMenuExpanded = false },
                 ) {
-                    Text(text = appString(R.string.pet_action_retry))
+                    for (option in HarnessToolOption.entries) {
+                        val isOptionSelected =
+                            option.toolId.equals(normalizedSelectedTool, ignoreCase = true)
+                        MenuItem(
+                            modifier = Modifier.fillMaxWidth(),
+                            title = {
+                                Text(
+                                    text = option.displayName,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            },
+                            trailingIcon =
+                                if (isOptionSelected) {
+                                    {
+                                        Icon(
+                                            imageVector = PicoIcons.Outlined.Check,
+                                            contentDescription = appString(R.string.settings_selected_cd),
+                                            modifier = Modifier.size(18.dp),
+                                            tint = PicoTheme.colorScheme.passable,
+                                        )
+                                    }
+                                } else {
+                                    null
+                                },
+                            contentColors =
+                                if (isOptionSelected) {
+                                    MenuItemDefaults.menuItemColors(
+                                        containerColor = PicoTheme.colorScheme.fillSecondary,
+                                    )
+                                } else {
+                                    MenuItemDefaults.menuItemColors()
+                                },
+                            onClick = {
+                                harnessMenuExpanded = false
+                                onSelectHarnessTool(option.toolId)
+                            },
+                        )
+                    }
                 }
             }
         }

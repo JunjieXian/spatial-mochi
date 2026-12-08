@@ -6,6 +6,7 @@ import com.sprixel.spatialpet.pet.config.PetCatalogEntry
 import com.sprixel.spatialpet.pet.config.PetProfileCatalog
 import com.sprixel.spatialpet.pet.network.RelayAddressParser
 import com.sprixel.spatialpet.pet.network.RelayConfig
+import com.sprixel.spatialpet.pet.network.normalizeToolId
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -13,6 +14,8 @@ import java.util.Locale
 
 data class AppSettings(
     val selectedPetConfigPath: String,
+    val selectedHarnessTool: String,
+    val petHarnessTools: Map<String, String> = emptyMap(),
     val relayServerUrl: String,
     val relayEnabled: Boolean,
     val language: AppLanguage,
@@ -86,7 +89,50 @@ class AppSettingsRepository(
             }
         if (_settings.value.selectedPetConfigPath == resolved) return
         store.putString(KEY_SELECTED_PET_CONFIG_PATH, resolved)
-        _settings.value = _settings.value.copy(selectedPetConfigPath = resolved)
+        val nextTool = resolveEffectiveHarnessTool(resolved)
+        _settings.value =
+            _settings.value.copy(
+                selectedPetConfigPath = resolved,
+                selectedHarnessTool = nextTool,
+                petHarnessTools = buildPetHarnessToolsMap(resolved, nextTool),
+            )
+    }
+
+    fun selectHarnessTool(toolId: String) {
+        selectHarnessToolForPet(_settings.value.selectedPetConfigPath, toolId)
+    }
+
+    fun selectHarnessToolForPet(
+        configPath: String,
+        toolId: String,
+    ) {
+        val normalizedTool = normalizeToolId(toolId)
+        if (normalizedTool.isEmpty()) return
+        val normalizedPath = PetProfileCatalog.normalizeConfigPath(configPath)
+        if (normalizedPath.isEmpty()) return
+        val resolvedPath =
+            if (availablePets.isEmpty()) {
+                normalizedPath
+            } else {
+                availablePets
+                    .firstOrNull { it.configPath.equals(normalizedPath, ignoreCase = true) }
+                    ?.configPath
+                    ?: return
+            }
+        val current = _settings.value
+        val isActivePet = current.selectedPetConfigPath.equals(resolvedPath, ignoreCase = true)
+        if (current.petHarnessTools[resolvedPath] == normalizedTool &&
+            (!isActivePet || current.selectedHarnessTool == normalizedTool)
+        ) {
+            return
+        }
+        store.putString(harnessToolKeyForPet(resolvedPath), normalizedTool)
+        val updatedMap = current.petHarnessTools.toMutableMap().apply { put(resolvedPath, normalizedTool) }
+        _settings.value =
+            current.copy(
+                selectedHarnessTool = if (isActivePet) normalizedTool else current.selectedHarnessTool,
+                petHarnessTools = updatedMap,
+            )
     }
 
     fun updateRelayConnection(
@@ -140,18 +186,61 @@ class AppSettingsRepository(
             AppLanguage.fromTagOrNull(savedLang)
                 ?: AppLanguage.resolveDefault(systemLocaleProvider())
 
+        val resolvedHarnessTool = resolveEffectiveHarnessTool(resolvedPet)
+        val petTools = buildPetHarnessToolsMap(resolvedPet, resolvedHarnessTool)
+
         return AppSettings(
             selectedPetConfigPath = resolvedPet,
+            selectedHarnessTool = resolvedHarnessTool,
+            petHarnessTools = petTools,
             relayServerUrl = resolvedUrl,
             relayEnabled = resolvedEnabled,
             language = resolvedLanguage,
         )
     }
 
+    private fun resolveEffectiveHarnessTool(configPath: String): String {
+        val normalizedPath = PetProfileCatalog.normalizeConfigPath(configPath)
+        if (normalizedPath.isNotEmpty()) {
+            val savedTool = store.getString(harnessToolKeyForPet(normalizedPath), null)
+            val normalizedSaved = normalizeToolId(savedTool.orEmpty())
+            if (normalizedSaved.isNotEmpty()) return normalizedSaved
+        }
+        val profileDefault =
+            availablePets
+                .firstOrNull { it.configPath.equals(normalizedPath, ignoreCase = true) }
+                ?.profile
+                ?.defaultHarnessTool
+        return normalizeToolId(profileDefault.orEmpty())
+    }
+
+    private fun buildPetHarnessToolsMap(
+        activePetConfigPath: String,
+        activeTool: String,
+    ): Map<String, String> {
+        val result = linkedMapOf<String, String>()
+        for (entry in availablePets) {
+            val path = PetProfileCatalog.normalizeConfigPath(entry.configPath)
+            if (path.isNotEmpty()) {
+                result[path] = resolveEffectiveHarnessTool(path)
+            }
+        }
+        val normalizedActive = PetProfileCatalog.normalizeConfigPath(activePetConfigPath)
+        if (normalizedActive.isNotEmpty()) {
+            result[normalizedActive] = activeTool
+        }
+        return result
+    }
+
     companion object {
         const val KEY_SELECTED_PET_CONFIG_PATH: String = "selected_pet_config_path"
+        const val KEY_PET_HARNESS_TOOL_PREFIX: String = "selected_harness_tool::"
         const val KEY_RELAY_SERVER_URL: String = "relay_server_url"
         const val KEY_RELAY_ENABLED: String = "relay_enabled"
         const val KEY_APP_LANGUAGE: String = "app_language"
+
+        fun harnessToolKeyForPet(configPath: String): String =
+            KEY_PET_HARNESS_TOOL_PREFIX +
+                PetProfileCatalog.normalizeConfigPath(configPath).lowercase(Locale.ROOT)
     }
 }

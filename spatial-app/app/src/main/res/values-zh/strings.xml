@@ -26,18 +26,32 @@
 
     <string name="settings_open_cd">打开设置</string>
     <string name="settings_close_cd">关闭设置</string>
+    <string name="settings_back_cd">返回</string>
     <string name="settings_title">设置</string>
     <string name="settings_tab_pet">宠物</string>
     <string name="settings_tab_connection">连接</string>
     <string name="settings_tab_language">语言</string>
     <string name="settings_selected_cd">已选中</string>
 
-    <string name="settings_pet_section_title">当前宠物</string>
-    <string name="settings_pet_section_subtitle">来源：应用宠物配置文件（assets/pets/*.json）</string>
-    <string name="settings_pet_empty">在 assets/pets/ 目录下未找到宠物配置文件。</string>
-    <string name="settings_pet_bound_tool">绑定 Harness：%1$s</string>
-    <string name="settings_pet_local_only">仅本地互动（未绑定 Harness）</string>
-    <string name="settings_pet_load_error">当前选中的宠物模型加载失败。</string>
+    <string name="settings_pet_section_title">桌宠列表</string>
+    <string name="settings_pet_section_subtitle">点击宠物卡片进入独立配置。</string>
+    <string name="settings_pet_empty">暂无可用宠物。</string>
+    <string name="settings_pet_bound_tool">对接：%1$s</string>
+    <string name="settings_pet_local_only">未对接 Harness</string>
+    <string name="settings_pet_card_active_summary">使用中 · %1$s</string>
+    <string name="settings_pet_load_error">宠物模型加载失败。</string>
+    <string name="settings_pet_detail_status_title">启用状态</string>
+    <string name="settings_pet_detail_status_active">当前正在空间中显示</string>
+    <string name="settings_pet_detail_status_inactive">当前未在空间中显示</string>
+    <string name="settings_pet_detail_status_switching">正在切换宠物...</string>
+    <string name="settings_pet_detail_active_badge">使用中</string>
+    <string name="settings_pet_detail_activate">设为当前</string>
+    <string name="settings_pet_harness_section_title">对接 Harness</string>
+    <string name="settings_pet_harness_section_subtitle">选择该宠物对接的桌面端工具。</string>
+    <string name="settings_pet_harness_dropdown_cd">选择对接的 Harness 工具</string>
+    <string name="settings_pet_harness_unselected">请选择 Harness</string>
+    <string name="settings_pet_harness_change_hint">点击切换对接工具</string>
+    <string name="settings_pet_harness_unbound_hint">点击选择对接工具</string>
 
     <string name="settings_conn_status_connected">已连接</string>
     <string name="settings_conn_status_connecting">正在连接...</string>
@@ -49,7 +63,7 @@
     <string name="settings_conn_discovery_scan">扫描</string>
     <string name="settings_conn_discovery_stop">停止</string>
     <string name="settings_conn_discovery_scanning">正在扫描局域网内的 Relay 服务...</string>
-    <string name="settings_conn_discovery_empty">未发现局域网内的 Relay 服务。请确认电脑端 spatialpet-relay 已启动，或在下方手动输入 IP 地址。</string>
+    <string name="settings_conn_discovery_empty">未发现局域网内的桌面端服务，请确认电脑端服务已启动或在下方手动输入地址。</string>
     <string name="settings_conn_source_udp">局域网广播</string>
     <string name="settings_conn_source_local">本机 / 模拟器</string>
     <string name="settings_conn_source_scan">局域网扫描</string>
@@ -67,7 +81,7 @@
     <string name="settings_conn_error_unsupported_scheme">仅支持 ws:// 或 wss:// 协议。</string>
 
     <string name="settings_lang_section_title">界面语言</string>
-    <string name="settings_lang_section_subtitle">即时切换应用界面语言，无需重启应用。</string>
+    <string name="settings_lang_section_subtitle">选择应用界面显示语言。</string>
     <string name="settings_lang_zh_desc">简体中文</string>
     <string name="settings_lang_en_desc">英文</string>
 </resources>
