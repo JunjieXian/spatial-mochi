@@ -1,11 +1,26 @@
 import { mkdirSync, openSync, writeSync } from "node:fs";
 import { networkInterfaces } from "node:os";
 import path from "node:path";
+import { createDiscoveryResponder, DEFAULT_DISCOVERY_PORT } from "./discovery.js";
 import { createRelayServer } from "./server.js";
+
+function parseDiscoveryPort(rawValue, fallback = DEFAULT_DISCOVERY_PORT) {
+  if (rawValue === undefined || rawValue === null || String(rawValue).trim() === "") {
+    return fallback;
+  }
+  const parsed = Number(rawValue);
+  return Number.isInteger(parsed) ? parsed : fallback;
+}
+
+function isLoopbackHost(host) {
+  const normalized = String(host || "").trim().toLowerCase();
+  return normalized === "127.0.0.1" || normalized === "::1" || normalized === "localhost";
+}
 
 function parseServerArgs(argv, env = process.env) {
   let host = env.HOST || "0.0.0.0";
   let port = Number(env.PORT || 8765);
+  let discoveryPort = parseDiscoveryPort(env.SPATIALPET_DISCOVERY_PORT, DEFAULT_DISCOVERY_PORT);
   let logFile = env.SPATIALPET_RELAY_LOG_FILE || "";
 
   for (let i = 0; i < argv.length; i++) {
@@ -18,6 +33,10 @@ function parseServerArgs(argv, env = process.env) {
       port = Number(argv[++i]);
     } else if (arg.startsWith("--port=")) {
       port = Number(arg.slice("--port=".length));
+    } else if (arg === "--discovery-port" && i + 1 < argv.length) {
+      discoveryPort = parseDiscoveryPort(argv[++i], discoveryPort);
+    } else if (arg.startsWith("--discovery-port=")) {
+      discoveryPort = parseDiscoveryPort(arg.slice("--discovery-port=".length), discoveryPort);
     } else if (arg === "--log-file" && i + 1 < argv.length) {
       logFile = argv[++i];
     } else if (arg.startsWith("--log-file=")) {
@@ -25,7 +44,7 @@ function parseServerArgs(argv, env = process.env) {
     }
   }
 
-  return { host, port, logFile: logFile.trim() };
+  return { host, port, discoveryPort, logFile: logFile.trim() };
 }
 
 function redirectOutputToLogFile(logFilePath) {
@@ -56,7 +75,7 @@ function redirectOutputToLogFile(logFilePath) {
   return fd;
 }
 
-const { host, port, logFile } = parseServerArgs(process.argv.slice(2));
+const { host, port, discoveryPort, logFile } = parseServerArgs(process.argv.slice(2));
 if (logFile) {
   redirectOutputToLogFile(logFile);
   process.on("uncaughtException", (error) => {
@@ -70,13 +89,26 @@ if (logFile) {
 }
 
 const server = createRelayServer();
+let discoveryResponder = null;
 
 server.on("error", (error) => {
   console.error(`SpatialPet Relay could not start: ${error.message}`);
   process.exitCode = 1;
 });
 
-server.listen(port, host, () => {
+server.on("close", () => {
+  discoveryResponder?.close();
+});
+
+for (const signal of ["SIGINT", "SIGTERM"]) {
+  process.on(signal, () => {
+    Promise.resolve(discoveryResponder?.close()).finally(() => {
+      server.close(() => process.exit(0));
+    });
+  });
+}
+
+server.listen(port, host, async () => {
   const address = server.address();
   const lan = Object.values(networkInterfaces()).flat()
     .filter(({ family, internal }) => family === "IPv4" && !internal)
@@ -87,5 +119,15 @@ server.listen(port, host, () => {
     const hostname = endpoint.includes(":") ? `[${endpoint}]` : endpoint;
     console.log(`  WS    ws://${hostname}:${address.port}/ws`);
     console.log(`  Debug http://${hostname}:${address.port}/debug`);
+  }
+
+  if (discoveryPort > 0 && !isLoopbackHost(host)) {
+    discoveryResponder = createDiscoveryResponder({ wsPort: address.port, discoveryPort });
+    const result = await discoveryResponder.start();
+    if (result.bound) {
+      console.log(`  UDP   udp://0.0.0.0:${result.port} (LAN discovery)`);
+    } else {
+      console.warn(`SpatialPet Relay UDP LAN discovery unavailable on port ${discoveryPort}: ${result.error?.message}`);
+    }
   }
 });

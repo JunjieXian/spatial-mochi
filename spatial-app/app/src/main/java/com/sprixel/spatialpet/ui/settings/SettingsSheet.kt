@@ -1,0 +1,190 @@
+package com.sprixel.spatialpet.ui.settings
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.DialogProperties
+import com.pico.spatial.ui.design.Icon
+import com.pico.spatial.ui.design.SegmentControl
+import com.pico.spatial.ui.design.SegmentControlDefaults
+import com.pico.spatial.ui.design.SegmentItem
+import com.pico.spatial.ui.design.Text
+import com.pico.spatial.ui.design.containerCornerRadius
+import com.pico.spatial.ui.design.icons.PicoIcons
+import com.pico.spatial.ui.design.icons.outlined.Cube
+import com.pico.spatial.ui.design.icons.outlined.Planet
+import com.pico.spatial.ui.design.icons.outlined.Wifi
+import com.pico.spatial.ui.design.itemContentPadding
+import com.pico.spatial.ui.design.textStyle
+import com.pico.spatial.ui.design.windows.Sheet
+import com.sprixel.spatialpet.R
+import com.sprixel.spatialpet.pet.config.PetCatalogEntry
+import com.sprixel.spatialpet.pet.network.DiscoveredRelayServer
+import com.sprixel.spatialpet.pet.network.RelayConnectionState
+import com.sprixel.spatialpet.pet.scene.PetModelLoadState
+import com.sprixel.spatialpet.settings.AppLanguage
+import com.sprixel.spatialpet.settings.appString
+
+enum class SettingsTab {
+    PET,
+    CONNECTION,
+    LANGUAGE,
+}
+
+/**
+ * SpatialUI Settings [Sheet] allowing headset users to pick a pet config, connect to the
+ * desktop Harness relay (via LAN auto-discovery or manual IP entry), and switch UI language.
+ */
+@Composable
+internal fun SettingsSheet(
+    availablePets: List<PetCatalogEntry>,
+    selectedPetConfigPath: String,
+    petLoadState: PetModelLoadState,
+    isSwitchingPet: Boolean,
+    relayEnabled: Boolean,
+    relayServerUrl: String,
+    relayConnectionState: RelayConnectionState,
+    relayLastError: String?,
+    isScanningLan: Boolean,
+    hasScannedLan: Boolean,
+    discoveredServers: List<DiscoveredRelayServer>,
+    currentLanguage: AppLanguage,
+    onSelectPet: (String) -> Unit,
+    onRetryLoadPet: () -> Unit,
+    onToggleRelayEnabled: (Boolean) -> Unit,
+    onConnectRelay: (String) -> Unit,
+    onStartLanScan: () -> Unit,
+    onStopLanScan: () -> Unit,
+    onSelectLanguage: (AppLanguage) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var selectedTab by remember { mutableStateOf(SettingsTab.PET) }
+
+    LaunchedEffect(selectedTab) {
+        if (selectedTab == SettingsTab.CONNECTION && !isScanningLan && !hasScannedLan) {
+            onStartLanScan()
+        }
+    }
+
+    Sheet(
+        modifier = Modifier.width(560.dp),
+        properties = DialogProperties(dismissOnBackPress = true, dismissOnClickOutside = false),
+        onDismissRequest = onDismiss,
+        cornerRadius = 20.dp,
+        contentPadding = PaddingValues(start = 28.dp, top = 0.dp, end = 28.dp, bottom = 24.dp),
+        contentSpace = 16.dp,
+        title = {
+            Text(
+                text = appString(R.string.settings_title),
+                fontWeight = FontWeight.Bold,
+            )
+        },
+    ) {
+        val segmentSize = SegmentControlDefaults.Regular
+        SegmentControl(
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .height(segmentSize.height),
+            cornerRadius = segmentSize.containerCornerRadius(),
+        ) {
+            for (tab in SettingsTab.entries) {
+                val label =
+                    when (tab) {
+                        SettingsTab.PET -> appString(R.string.settings_tab_pet)
+                        SettingsTab.CONNECTION -> appString(R.string.settings_tab_connection)
+                        SettingsTab.LANGUAGE -> appString(R.string.settings_tab_language)
+                    }
+                val icon =
+                    when (tab) {
+                        SettingsTab.PET -> PicoIcons.Outlined.Cube
+                        SettingsTab.CONNECTION -> PicoIcons.Outlined.Wifi
+                        SettingsTab.LANGUAGE -> PicoIcons.Outlined.Planet
+                    }
+                SegmentItem(
+                    selected = selectedTab == tab,
+                    onClick = { selectedTab = tab },
+                    textStyle = segmentSize.textStyle(),
+                    contentPadding = segmentSize.itemContentPadding(),
+                    title = {
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(
+                                imageVector = icon,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp),
+                            )
+                            Text(
+                                text = label,
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    },
+                )
+            }
+        }
+
+        Column(
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 300.dp, max = 420.dp)
+                    .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            when (selectedTab) {
+                SettingsTab.PET ->
+                    PetSettingsSection(
+                        availablePets = availablePets,
+                        selectedPetConfigPath = selectedPetConfigPath,
+                        petLoadState = petLoadState,
+                        isSwitchingPet = isSwitchingPet,
+                        onSelectPet = onSelectPet,
+                        onRetryLoadPet = onRetryLoadPet,
+                    )
+                SettingsTab.CONNECTION ->
+                    ConnectionSettingsSection(
+                        relayEnabled = relayEnabled,
+                        relayServerUrl = relayServerUrl,
+                        relayConnectionState = relayConnectionState,
+                        relayLastError = relayLastError,
+                        isScanningLan = isScanningLan,
+                        hasScannedLan = hasScannedLan,
+                        discoveredServers = discoveredServers,
+                        onToggleRelayEnabled = onToggleRelayEnabled,
+                        onConnectRelay = onConnectRelay,
+                        onStartLanScan = onStartLanScan,
+                        onStopLanScan = onStopLanScan,
+                    )
+                SettingsTab.LANGUAGE ->
+                    LanguageSettingsSection(
+                        currentLanguage = currentLanguage,
+                        onSelectLanguage = onSelectLanguage,
+                    )
+            }
+        }
+    }
+}

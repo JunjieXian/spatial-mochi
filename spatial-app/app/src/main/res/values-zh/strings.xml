@@ -1,0 +1,73 @@
+<resources>
+    <string name="app_name">SpatialPet</string>
+    <string name="pet_state_idle">待机</string>
+    <string name="pet_state_thinking">思考中</string>
+    <string name="pet_state_working">工作中</string>
+    <string name="pet_state_waiting">等待中</string>
+    <string name="pet_state_done">已完成</string>
+    <string name="pet_state_error">异常</string>
+    <string name="pet_state_held">提拎中</string>
+    <string name="pet_state_happy">开心</string>
+    <string name="pet_state_sleepy">打盹</string>
+    <string name="pet_bubble_thinking">思考中</string>
+    <string name="pet_bubble_working">执行中</string>
+    <string name="pet_bubble_waiting">等你确认</string>
+    <string name="pet_bubble_done">完成了</string>
+    <string name="pet_bubble_error">出错了</string>
+    <string name="pet_bubble_happy">好开心</string>
+    <string name="pet_bubble_sleepy">打盹中</string>
+    <string name="pet_action_reset">回中</string>
+    <string name="pet_load_failed">加载失败</string>
+    <string name="pet_action_retry">重试</string>
+
+    <string name="toolbar_conn_online">在线</string>
+    <string name="toolbar_conn_connecting">正在连接</string>
+    <string name="toolbar_conn_offline">离线</string>
+
+    <string name="settings_open_cd">打开设置</string>
+    <string name="settings_close_cd">关闭设置</string>
+    <string name="settings_title">设置</string>
+    <string name="settings_tab_pet">宠物</string>
+    <string name="settings_tab_connection">连接</string>
+    <string name="settings_tab_language">语言</string>
+    <string name="settings_selected_cd">已选中</string>
+
+    <string name="settings_pet_section_title">当前宠物</string>
+    <string name="settings_pet_section_subtitle">来源：应用宠物配置文件（assets/pets/*.json）</string>
+    <string name="settings_pet_empty">在 assets/pets/ 目录下未找到宠物配置文件。</string>
+    <string name="settings_pet_bound_tool">绑定 Harness：%1$s</string>
+    <string name="settings_pet_local_only">仅本地互动（未绑定 Harness）</string>
+    <string name="settings_pet_load_error">当前选中的宠物模型加载失败。</string>
+
+    <string name="settings_conn_status_connected">已连接</string>
+    <string name="settings_conn_status_connecting">正在连接...</string>
+    <string name="settings_conn_status_disconnected">未连接</string>
+    <string name="settings_conn_status_disabled">已关闭连接</string>
+    <string name="settings_conn_enable_label">桌面端同步</string>
+    <string name="settings_conn_enable_cd">切换桌面端 Relay 连接</string>
+    <string name="settings_conn_discovery_title">局域网自动发现</string>
+    <string name="settings_conn_discovery_scan">扫描</string>
+    <string name="settings_conn_discovery_stop">停止</string>
+    <string name="settings_conn_discovery_scanning">正在扫描局域网内的 Relay 服务...</string>
+    <string name="settings_conn_discovery_empty">未发现局域网内的 Relay 服务。请确认电脑端 spatialpet-relay 已启动，或在下方手动输入 IP 地址。</string>
+    <string name="settings_conn_source_udp">局域网广播</string>
+    <string name="settings_conn_source_local">本机 / 模拟器</string>
+    <string name="settings_conn_source_scan">局域网扫描</string>
+    <string name="settings_conn_server_meta">%1$s · %2$s · %3$d ms</string>
+    <string name="settings_conn_manual_title">手动输入连接</string>
+    <string name="settings_conn_host_label">主机 IP 或 WebSocket 地址</string>
+    <string name="settings_conn_host_placeholder">192.168.1.100 或 ws://...</string>
+    <string name="settings_conn_host_hint">输入电脑局域网 IP（如 192.168.1.20）或完整 ws:// 地址</string>
+    <string name="settings_conn_port_label">端口</string>
+    <string name="settings_conn_port_placeholder">8765</string>
+    <string name="settings_conn_connect">连接</string>
+    <string name="settings_conn_error_empty_host">请输入服务器 IP 或主机地址。</string>
+    <string name="settings_conn_error_invalid_host">IP 地址或 WebSocket 地址格式无效。</string>
+    <string name="settings_conn_error_invalid_port">端口必须在 1 到 65535 之间。</string>
+    <string name="settings_conn_error_unsupported_scheme">仅支持 ws:// 或 wss:// 协议。</string>
+
+    <string name="settings_lang_section_title">界面语言</string>
+    <string name="settings_lang_section_subtitle">即时切换应用界面语言，无需重启应用。</string>
+    <string name="settings_lang_zh_desc">简体中文</string>
+    <string name="settings_lang_en_desc">英文</string>
+</resources>

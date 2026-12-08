@@ -47,7 +47,6 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
@@ -56,6 +55,7 @@ import com.pico.spatial.ui.design.Text
 import com.sprixel.spatialpet.R
 import com.sprixel.spatialpet.pet.state.PetState
 import com.sprixel.spatialpet.pet.state.PetVisualStatus
+import com.sprixel.spatialpet.settings.appString
 import kotlin.math.roundToInt
 
 enum class PetBubbleAccent {
@@ -288,7 +288,7 @@ private fun PetHeadBubbleCard(uiState: PetBubbleUiState) {
 
     val bubbleShape = RoundedCornerShape(14.dp)
     val localizedTitle =
-        uiState.state.bubbleTitleResOrNull()?.let { stringResource(it) } ?: uiState.title
+        uiState.state.bubbleTitleResOrNull()?.let { appString(it) } ?: uiState.title
 
     Column(
         modifier =

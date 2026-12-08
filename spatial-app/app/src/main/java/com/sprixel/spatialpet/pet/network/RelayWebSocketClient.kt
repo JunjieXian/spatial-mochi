@@ -118,7 +118,7 @@ class OkHttpRelayTransport(
  * WebSocket client with exponential backoff reconnect and clean lifecycle shutdown.
  */
 class RelayWebSocketClient(
-    private val config: RelayConfig,
+    config: RelayConfig,
     private val scope: CoroutineScope,
     private val transport: RelayTransport = OkHttpRelayTransport(),
     private val onOpen: () -> Unit = {},
@@ -127,8 +127,18 @@ class RelayWebSocketClient(
     private val logger: (String) -> Unit = {},
 ) {
     private val lock = Any()
+
+    @Volatile
+    private var currentConfig: RelayConfig = config
+
     private val _connectionState = MutableStateFlow(RelayConnectionState.DISCONNECTED)
     val connectionState: StateFlow<RelayConnectionState> = _connectionState.asStateFlow()
+
+    private val _currentServerUrl = MutableStateFlow(config.serverUrl)
+    val currentServerUrl: StateFlow<String> = _currentServerUrl.asStateFlow()
+
+    private val _lastError = MutableStateFlow<String?>(null)
+    val lastError: StateFlow<String?> = _lastError.asStateFlow()
 
     private var activeHandle: RelaySocketHandle? = null
     private var reconnectJob: Job? = null
@@ -138,7 +148,8 @@ class RelayWebSocketClient(
     private var closed: Boolean = false
 
     fun connect() {
-        if (!config.enabled) {
+        val configSnapshot = currentConfig
+        if (!configSnapshot.enabled) {
             logger("Relay client disabled by config.")
             return
         }
@@ -150,6 +161,42 @@ class RelayWebSocketClient(
             reconnectJob = null
             openSocketLocked()
         }
+    }
+
+    /**
+     * Replaces the active [RelayConfig] at runtime, cleanly tearing down any existing socket and
+     * either reconnecting immediately to the new endpoint or staying disconnected when disabled.
+     */
+    fun updateConfig(newConfig: RelayConfig) {
+        val handleToClose: RelaySocketHandle?
+        synchronized(lock) {
+            currentConfig = newConfig
+            _currentServerUrl.value = newConfig.serverUrl
+            _lastError.value = null
+            if (closed) return
+
+            generation++
+            reconnectAttempt = 0
+            reconnectJob?.cancel()
+            reconnectJob = null
+            handleToClose = activeHandle
+            activeHandle = null
+
+            val wasConnectedOrConnecting = _connectionState.value != RelayConnectionState.DISCONNECTED
+            if (newConfig.enabled && scope.isActive) {
+                manuallyDisconnected = false
+                if (wasConnectedOrConnecting) {
+                    _connectionState.value = RelayConnectionState.DISCONNECTED
+                    onDisconnected()
+                }
+                openSocketLocked()
+            } else {
+                manuallyDisconnected = true
+                _connectionState.value = RelayConnectionState.DISCONNECTED
+                if (wasConnectedOrConnecting) onDisconnected()
+            }
+        }
+        runCatching { handleToClose?.close() }
     }
 
     fun sendText(text: String): Boolean {
@@ -173,6 +220,7 @@ class RelayWebSocketClient(
             reconnectJob = null
             handleToClose = activeHandle
             activeHandle = null
+            _lastError.value = null
             val wasConnectedOrConnecting = _connectionState.value != RelayConnectionState.DISCONNECTED
             _connectionState.value = RelayConnectionState.DISCONNECTED
             if (wasConnectedOrConnecting) onDisconnected()
@@ -193,6 +241,7 @@ class RelayWebSocketClient(
     }
 
     private fun openSocketLocked() {
+        val configSnapshot = currentConfig
         val socketGen = ++generation
         _connectionState.value = RelayConnectionState.CONNECTING
         var opened = false
@@ -200,6 +249,7 @@ class RelayWebSocketClient(
             if (!opened || activeHandle == null ||
                 _connectionState.value != RelayConnectionState.CONNECTING) return
             reconnectAttempt = 0
+            _lastError.value = null
             _connectionState.value = RelayConnectionState.CONNECTED
             onOpen()
         }
@@ -233,7 +283,7 @@ class RelayWebSocketClient(
 
         val handle =
             runCatching {
-                transport.connect(config.serverUrl, config.pingIntervalMs, listener)
+                transport.connect(configSnapshot.serverUrl, configSnapshot.pingIntervalMs, listener)
             }.getOrElse { error ->
                 handleDisconnect(socketGen, "connect error (${error.message})")
                 return
@@ -255,6 +305,7 @@ class RelayWebSocketClient(
             if (socketGen != generation || closed) return
             generation++
             activeHandle = null
+            _lastError.value = reason
             _connectionState.value = RelayConnectionState.DISCONNECTED
             logger("Relay disconnected: $reason")
             onDisconnected()
@@ -265,14 +316,15 @@ class RelayWebSocketClient(
     }
 
     private fun scheduleReconnectLocked() {
-        if (closed || manuallyDisconnected || !scope.isActive) return
+        val configSnapshot = currentConfig
+        if (closed || manuallyDisconnected || !configSnapshot.enabled || !scope.isActive) return
         reconnectJob?.cancel()
         val exponent = reconnectAttempt.coerceAtMost(MAX_BACKOFF_SHIFT)
         val multiplier = 1L shl exponent
-        val delayMs = if (config.reconnectMinMs > config.reconnectMaxMs / multiplier) {
-            config.reconnectMaxMs
+        val delayMs = if (configSnapshot.reconnectMinMs > configSnapshot.reconnectMaxMs / multiplier) {
+            configSnapshot.reconnectMaxMs
         } else {
-            config.reconnectMinMs * multiplier
+            configSnapshot.reconnectMinMs * multiplier
         }
         reconnectAttempt++
         val scheduledGen = generation
@@ -283,7 +335,7 @@ class RelayWebSocketClient(
                     if (scheduledGen != generation || closed || manuallyDisconnected || !scope.isActive) {
                         return@launch
                     }
-                    if (_connectionState.value == RelayConnectionState.DISCONNECTED) {
+                    if (_connectionState.value == RelayConnectionState.DISCONNECTED && currentConfig.enabled) {
                         openSocketLocked()
                     }
                 }

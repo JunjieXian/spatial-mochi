@@ -1,6 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import { randomUUID } from "node:crypto";
+import { hostname } from "node:os";
 import { performance } from "node:perf_hooks";
 import { WebSocket, WebSocketServer } from "ws";
 import { adaptHook, hasAdapter } from "./adapters.js";
@@ -84,7 +85,15 @@ export function createRelayServer() {
     const path = request.url.split("?", 1)[0];
     if (request.method === "GET") {
       if (path === "/api/health") {
-        return json(response, 200, { ok: true, uptimeMs: Math.floor(performance.now() - startedAt), wsClients: connections.size });
+        return json(response, 200, {
+          ok: true,
+          service: "spatialpet-relay",
+          hostName: hostname(),
+          wsPath: "/ws",
+          port: server.address()?.port ?? null,
+          uptimeMs: Math.floor(performance.now() - startedAt),
+          wsClients: connections.size,
+        });
       }
       if (path === "/api/status") {
         return json(response, 200, { ok: true, tools: store.snapshot(), clients: clients(), recentEvents: store.recentEvents() });
