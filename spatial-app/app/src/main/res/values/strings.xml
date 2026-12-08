@@ -31,6 +31,7 @@
     <string name="settings_tab_pet">Pet</string>
     <string name="settings_tab_connection">Connection</string>
     <string name="settings_tab_language">Language</string>
+    <string name="settings_tab_about">About</string>
     <string name="settings_selected_cd">Selected</string>
 
     <string name="settings_pet_section_title">Pets</string>
@@ -67,7 +68,7 @@
     <string name="settings_conn_source_udp">LAN UDP</string>
     <string name="settings_conn_source_local">Local / Emulator</string>
     <string name="settings_conn_source_scan">LAN Scan</string>
-    <string name="settings_conn_server_meta">%1$s · %2$s · %3$d ms</string>
+    <string name="settings_conn_server_meta">%1$s · %2$d ms</string>
     <string name="settings_conn_manual_title">Manual Connection</string>
     <string name="settings_conn_host_label">Host IP or WebSocket URL</string>
     <string name="settings_conn_host_placeholder">192.168.1.100 or ws://...</string>
@@ -84,4 +85,16 @@
     <string name="settings_lang_section_subtitle">Choose the app display language.</string>
     <string name="settings_lang_zh_desc">Chinese (Simplified)</string>
     <string name="settings_lang_en_desc">English</string>
+
+    <string name="settings_about_app_desc">A 3D spatial desktop pet running in a PICO OS spatial container that syncs live status from desktop AI agents, with touch and drag interactions.</string>
+    <string name="settings_about_guide_title">How to Connect</string>
+    <string name="settings_about_guide_subtitle">Two steps to connect your desktop service.</string>
+    <string name="settings_about_step_1_title">Start Desktop Relay</string>
+    <string name="settings_about_step_1_desc">Copy the GitHub repository URL and ask your AI Agent assistant to set up the connection.</string>
+    <string name="settings_about_step_2_title">Connect on Headset</string>
+    <string name="settings_about_step_2_desc">Keep your headset and PC on the same LAN, then switch to the Connection tab to scan and connect.</string>
+    <string name="settings_about_repo_title">Open Source</string>
+    <string name="settings_about_repo_subtitle">Source code, setup guides, and updates are hosted on GitHub under the MIT License.</string>
+    <string name="settings_about_repo_name">GitHub · JunjieXian/spatial-pet</string>
+    <string name="settings_about_repo_open_cd">Open GitHub repository</string>
 </resources>

@@ -37,6 +37,7 @@ import com.pico.spatial.ui.design.containerCornerRadius
 import com.pico.spatial.ui.design.icons.PicoIcons
 import com.pico.spatial.ui.design.icons.outlined.ArrowLeft
 import com.pico.spatial.ui.design.icons.outlined.Cube
+import com.pico.spatial.ui.design.icons.outlined.Info
 import com.pico.spatial.ui.design.icons.outlined.Planet
 import com.pico.spatial.ui.design.icons.outlined.Wifi
 import com.pico.spatial.ui.design.itemContentPadding
@@ -54,11 +55,12 @@ enum class SettingsTab {
     PET,
     CONNECTION,
     LANGUAGE,
+    ABOUT,
 }
 
 /**
  * SpatialUI Settings [Sheet] allowing headset users to manage pets via a two-level drill-down
- * flow, connect to the desktop relay, and switch UI language.
+ * flow, connect to the desktop relay, switch UI language, and view project info.
  */
 @Composable
 internal fun SettingsSheet(
@@ -103,7 +105,7 @@ internal fun SettingsSheet(
     }
 
     Sheet(
-        modifier = Modifier.width(560.dp),
+        modifier = Modifier.width(600.dp),
         properties = DialogProperties(dismissOnBackPress = true, dismissOnClickOutside = false),
         onDismissRequest = {
             if (activeDetailPet != null) {
@@ -163,12 +165,14 @@ internal fun SettingsSheet(
                             SettingsTab.PET -> appString(R.string.settings_tab_pet)
                             SettingsTab.CONNECTION -> appString(R.string.settings_tab_connection)
                             SettingsTab.LANGUAGE -> appString(R.string.settings_tab_language)
+                            SettingsTab.ABOUT -> appString(R.string.settings_tab_about)
                         }
                     val icon =
                         when (tab) {
                             SettingsTab.PET -> PicoIcons.Outlined.Cube
                             SettingsTab.CONNECTION -> PicoIcons.Outlined.Wifi
                             SettingsTab.LANGUAGE -> PicoIcons.Outlined.Planet
+                            SettingsTab.ABOUT -> PicoIcons.Outlined.Info
                         }
                     SegmentItem(
                         selected = selectedTab == tab,
@@ -213,7 +217,7 @@ internal fun SettingsSheet(
                 modifier =
                     Modifier
                         .fillMaxWidth()
-                        .heightIn(min = 300.dp, max = 420.dp)
+                        .heightIn(min = 320.dp, max = 440.dp)
                         .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
@@ -235,7 +239,7 @@ internal fun SettingsSheet(
                 modifier =
                     Modifier
                         .fillMaxWidth()
-                        .heightIn(min = 300.dp, max = 420.dp)
+                        .heightIn(min = 320.dp, max = 440.dp)
                         .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
@@ -270,6 +274,7 @@ internal fun SettingsSheet(
                             currentLanguage = currentLanguage,
                             onSelectLanguage = onSelectLanguage,
                         )
+                    SettingsTab.ABOUT -> AboutSettingsSection()
                 }
             }
         }

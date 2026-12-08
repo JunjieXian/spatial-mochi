@@ -31,6 +31,7 @@
     <string name="settings_tab_pet">宠物</string>
     <string name="settings_tab_connection">连接</string>
     <string name="settings_tab_language">语言</string>
+    <string name="settings_tab_about">关于</string>
     <string name="settings_selected_cd">已选中</string>
 
     <string name="settings_pet_section_title">桌宠列表</string>
@@ -67,7 +68,7 @@
     <string name="settings_conn_source_udp">局域网广播</string>
     <string name="settings_conn_source_local">本机 / 模拟器</string>
     <string name="settings_conn_source_scan">局域网扫描</string>
-    <string name="settings_conn_server_meta">%1$s · %2$s · %3$d ms</string>
+    <string name="settings_conn_server_meta">%1$s · %2$d ms</string>
     <string name="settings_conn_manual_title">手动输入连接</string>
     <string name="settings_conn_host_label">主机 IP 或 WebSocket 地址</string>
     <string name="settings_conn_host_placeholder">192.168.1.100 或 ws://...</string>
@@ -84,4 +85,16 @@
     <string name="settings_lang_section_subtitle">选择应用界面显示语言。</string>
     <string name="settings_lang_zh_desc">简体中文</string>
     <string name="settings_lang_en_desc">英文</string>
+
+    <string name="settings_about_app_desc">运行在 PICO OS 空间容器中的 3D 桌面宠物应用，可实时同步电脑端 Agent 助手的工作状态，支持触碰互动与空间拖拽。</string>
+    <string name="settings_about_guide_title">如何连接</string>
+    <string name="settings_about_guide_subtitle">两步完成电脑端服务连接。</string>
+    <string name="settings_about_step_1_title">启动电脑端中继服务</string>
+    <string name="settings_about_step_1_desc">复制 GitHub 仓库地址，告诉常用的 Agent 助手实现连接。</string>
+    <string name="settings_about_step_2_title">头显端连接</string>
+    <string name="settings_about_step_2_desc">保持头显与电脑处于同一局域网，切换到「连接」标签页扫描连接电脑设备。</string>
+    <string name="settings_about_repo_title">开源仓库</string>
+    <string name="settings_about_repo_subtitle">项目源码、接入说明与更新均托管于 GitHub，MIT 协议。</string>
+    <string name="settings_about_repo_name">GitHub · JunjieXian/spatial-pet</string>
+    <string name="settings_about_repo_open_cd">打开 GitHub 仓库</string>
 </resources>

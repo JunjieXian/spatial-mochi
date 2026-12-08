@@ -1,5 +1,8 @@
 package com.sprixel.spatialpet.ui.settings
 
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -12,6 +15,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -23,9 +27,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
@@ -44,6 +51,7 @@ import com.pico.spatial.ui.design.Text
 import com.pico.spatial.ui.design.TextField
 import com.pico.spatial.ui.design.icons.PicoIcons
 import com.pico.spatial.ui.design.icons.outlined.ArrowDown
+import com.pico.spatial.ui.design.icons.outlined.ArrowOutsideUp
 import com.pico.spatial.ui.design.icons.outlined.ArrowRight
 import com.pico.spatial.ui.design.icons.outlined.ArrowUp
 import com.pico.spatial.ui.design.icons.outlined.Check
@@ -403,9 +411,9 @@ private fun HarnessToolDropdownSection(
                     ),
                 leadingContent = {
                     Icon(
-                        imageVector = PicoIcons.Outlined.Link,
+                        painter = painterResource(R.drawable.ic_github),
                         contentDescription = null,
-                        modifier = Modifier.size(20.dp),
+                        modifier = Modifier.size(22.dp),
                     )
                 },
                 headlineContent = {
@@ -505,6 +513,16 @@ internal fun ConnectionSettingsSection(
     var hostError by remember(relayServerUrl) { mutableStateOf<RelayAddressError?>(null) }
     var portError by remember(relayServerUrl) { mutableStateOf<RelayAddressError?>(null) }
 
+    val isConnected = relayEnabled && relayConnectionState == RelayConnectionState.CONNECTED
+    val displayedIp =
+        remember(relayEnabled, relayConnectionState, relayServerUrl) {
+            resolveDisplayedConnectionIp(
+                relayEnabled = relayEnabled,
+                connectionState = relayConnectionState,
+                relayServerUrl = relayServerUrl,
+            )
+        }
+
     val statusText =
         when {
             !relayEnabled -> appString(R.string.settings_conn_status_disabled)
@@ -541,7 +559,7 @@ internal fun ConnectionSettingsSection(
 
     Column(
         modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         // Status & enable toggle strip
         Column(
@@ -549,8 +567,14 @@ internal fun ConnectionSettingsSection(
                 Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(14.dp))
-                    .background(PicoTheme.colorScheme.fillTertiary)
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                    .background(
+                        if (isConnected) {
+                            PicoTheme.colorScheme.fillSecondary
+                        } else {
+                            PicoTheme.colorScheme.fillTertiary
+                        },
+                    )
+                    .padding(horizontal = 16.dp, vertical = 14.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             Row(
@@ -573,13 +597,15 @@ internal fun ConnectionSettingsSection(
                             style = PicoTheme.typography.titleSmall,
                             color = PicoTheme.colorScheme.labelPrimary,
                         )
-                        Text(
-                            text = relayServerUrl,
-                            style = PicoTheme.typography.bodySmall,
-                            color = PicoTheme.colorScheme.labelSecondary,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
+                        if (displayedIp != null) {
+                            Text(
+                                text = displayedIp,
+                                style = PicoTheme.typography.bodySmall,
+                                color = PicoTheme.colorScheme.labelSecondary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
                     }
                 }
                 Row(
@@ -665,13 +691,8 @@ internal fun ConnectionSettingsSection(
                                 DiscoverySource.LOCAL_PRIORITY -> appString(R.string.settings_conn_source_local)
                                 DiscoverySource.LAN_SUBNET_SCAN -> appString(R.string.settings_conn_source_scan)
                             }
-                        val titleLabel =
-                            if (server.hostName.isNotBlank()) {
-                                "${server.hostName} (${server.host}:${server.port})"
-                            } else {
-                                "${server.host}:${server.port}"
-                            }
-                        val shape = RoundedCornerShape(12.dp)
+                        val titleLabel = formatDiscoveredServerTitle(server)
+                        val shape = RoundedCornerShape(14.dp)
                         ListItem(
                             modifier =
                                 Modifier
@@ -718,7 +739,6 @@ internal fun ConnectionSettingsSection(
                                     text =
                                         appString(
                                             R.string.settings_conn_server_meta,
-                                            server.wsUrl,
                                             sourceLabel,
                                             server.latencyMs,
                                         ),
@@ -755,12 +775,11 @@ internal fun ConnectionSettingsSection(
         // Manual IP / URL entry section
         Column(
             modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Text(
-                text = appString(R.string.settings_conn_manual_title),
-                style = PicoTheme.typography.titleSmall,
-                color = PicoTheme.colorScheme.labelPrimary,
+            SectionHeader(
+                title = appString(R.string.settings_conn_manual_title),
+                subtitle = appString(R.string.settings_conn_host_hint),
             )
 
             Text(
@@ -779,9 +798,12 @@ internal fun ConnectionSettingsSection(
                 singleLine = true,
                 isError = hostErrorText != null,
                 placeholder = { Text(text = appString(R.string.settings_conn_host_placeholder)) },
-                supportingText = {
-                    Text(text = hostErrorText ?: appString(R.string.settings_conn_host_hint))
-                },
+                supportingText =
+                    if (hostErrorText != null) {
+                        { Text(text = hostErrorText) }
+                    } else {
+                        null
+                    },
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
             )
 
@@ -899,6 +921,253 @@ internal fun LanguageSettingsSection(
                 )
             }
         }
+    }
+}
+
+private const val GITHUB_REPO_URL: String = "https://github.com/JunjieXian/spatial-pet"
+
+@Composable
+internal fun AboutSettingsSection() {
+    val context = LocalContext.current
+    val appVersion = remember(context) { resolveAppVersionName(context) }
+
+    fun openRepoUrl() {
+        runCatching {
+            val intent =
+                Intent(Intent.ACTION_VIEW, Uri.parse(GITHUB_REPO_URL)).apply {
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+            context.startActivity(intent)
+        }
+    }
+
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        // Project overview card
+        Column(
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(PicoTheme.colorScheme.fillTertiary)
+                    .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Box(
+                        modifier =
+                            Modifier
+                                .size(34.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(PicoTheme.colorScheme.fillSecondary),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = PicoIcons.Outlined.Cube,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
+                            tint = PicoTheme.colorScheme.labelPrimary,
+                        )
+                    }
+                    Text(
+                        text = appString(R.string.app_name),
+                        style = PicoTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = PicoTheme.colorScheme.labelPrimary,
+                    )
+                }
+                if (appVersion.isNotEmpty()) {
+                    Text(
+                        text = "v$appVersion",
+                        style = PicoTheme.typography.labelMedium,
+                        color = PicoTheme.colorScheme.labelSecondary,
+                        modifier =
+                            Modifier
+                                .clip(RoundedCornerShape(999.dp))
+                                .background(PicoTheme.colorScheme.fillSecondary)
+                                .padding(horizontal = 10.dp, vertical = 4.dp),
+                    )
+                }
+            }
+            Text(
+                text = appString(R.string.settings_about_app_desc),
+                style = PicoTheme.typography.bodySmall,
+                color = PicoTheme.colorScheme.labelSecondary,
+            )
+        }
+
+        HorizontalDivider()
+
+        // How to connect steps
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            SectionHeader(
+                title = appString(R.string.settings_about_guide_title),
+                subtitle = appString(R.string.settings_about_guide_subtitle),
+            )
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                AboutStepCard(
+                    stepNumber = "1",
+                    title = appString(R.string.settings_about_step_1_title),
+                    description = appString(R.string.settings_about_step_1_desc),
+                )
+                AboutStepCard(
+                    stepNumber = "2",
+                    title = appString(R.string.settings_about_step_2_title),
+                    description = appString(R.string.settings_about_step_2_desc),
+                )
+            }
+        }
+
+        HorizontalDivider()
+
+        // Open source repository card
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            SectionHeader(
+                title = appString(R.string.settings_about_repo_title),
+                subtitle = appString(R.string.settings_about_repo_subtitle),
+            )
+            ListItem(
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .clickable { openRepoUrl() },
+                shape = RoundedCornerShape(14.dp),
+                padding = PaddingValues(16.dp),
+                colors =
+                    ListItemDefaults.listItemColors(
+                        backgroundColor = PicoTheme.colorScheme.fillTertiary,
+                        headlineColor = PicoTheme.colorScheme.labelPrimary,
+                        supportingColor = PicoTheme.colorScheme.labelSecondary,
+                        leadingColor = PicoTheme.colorScheme.labelPrimary,
+                        trailingColor = PicoTheme.colorScheme.labelPrimary,
+                    ),
+                leadingContent = {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_github),
+                        contentDescription = null,
+                        modifier = Modifier.size(22.dp),
+                    )
+                },
+                headlineContent = {
+                    Text(
+                        text = appString(R.string.settings_about_repo_name),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                },
+                supportingContent = {
+                    Text(
+                        text = GITHUB_REPO_URL,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                },
+                trailingContent = {
+                    Icon(
+                        imageVector = PicoIcons.Outlined.ArrowOutsideUp,
+                        contentDescription = appString(R.string.settings_about_repo_open_cd),
+                        modifier = Modifier.size(18.dp),
+                        tint = PicoTheme.colorScheme.labelSecondary,
+                    )
+                },
+            )
+        }
+    }
+}
+
+@Composable
+private fun AboutStepCard(
+    stepNumber: String,
+    title: String,
+    description: String,
+) {
+    Row(
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(14.dp))
+                .background(PicoTheme.colorScheme.fillTertiary)
+                .padding(horizontal = 14.dp, vertical = 12.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.Top,
+    ) {
+        Box(
+            modifier =
+                Modifier
+                    .size(24.dp)
+                    .clip(CircleShape)
+                    .background(PicoTheme.colorScheme.fillSecondary),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                text = stepNumber,
+                style = PicoTheme.typography.labelMedium,
+                fontWeight = FontWeight.Bold,
+                color = PicoTheme.colorScheme.labelPrimary,
+            )
+        }
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(3.dp),
+        ) {
+            Text(
+                text = title,
+                style = PicoTheme.typography.titleSmall,
+                color = PicoTheme.colorScheme.labelPrimary,
+            )
+            Text(
+                text = description,
+                style = PicoTheme.typography.bodySmall,
+                color = PicoTheme.colorScheme.labelSecondary,
+            )
+        }
+    }
+}
+
+private fun resolveAppVersionName(context: Context): String =
+    runCatching {
+        context.packageManager.getPackageInfo(context.packageName, 0).versionName.orEmpty()
+    }.getOrDefault("")
+
+internal fun resolveDisplayedConnectionIp(
+    relayEnabled: Boolean,
+    connectionState: RelayConnectionState,
+    relayServerUrl: String,
+): String? {
+    if (!relayEnabled || connectionState != RelayConnectionState.CONNECTED) {
+        return null
+    }
+    val host = RelayAddressParser.extractHostAndPort(relayServerUrl).first.trim()
+    return host.ifEmpty { null }
+}
+
+internal fun formatDiscoveredServerTitle(server: DiscoveredRelayServer): String {
+    val hostWithOptionalPort =
+        if (server.port != RelayAddressParser.DEFAULT_RELAY_PORT) {
+            "${server.host}:${server.port}"
+        } else {
+            server.host
+        }
+    return if (server.hostName.isNotBlank()) {
+        "${server.hostName} ($hostWithOptionalPort)"
+    } else {
+        hostWithOptionalPort
     }
 }
 
