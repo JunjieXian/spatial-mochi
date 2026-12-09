@@ -23,7 +23,7 @@ from pygltflib import Accessor, BufferView, GLTF2, Material, PbrMetallicRoughnes
 
 ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_INPUT = ROOT / "AssetsRef/Deepseek/Deepseek.glb"
-DEFAULT_OUTPUT = ROOT / "spatial-app/app/src/main/assets/models"
+DEFAULT_OUTPUT = ROOT / "app/src/main/assets/models"
 UNLIT = "KHR_materials_unlit"
 TEXTURE_TRANSFORM = "KHR_texture_transform"
 COMPONENT_TYPES = {5121: "u1", 5123: "<u2", 5125: "<u4", 5126: "<f4"}

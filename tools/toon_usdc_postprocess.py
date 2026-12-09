@@ -28,7 +28,7 @@ from pxr import Gf, Sdf, Usd, UsdGeom, UsdShade, Vt
 
 ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_INPUT = ROOT / "assets/Environment_v1.usdc"
-DEFAULT_OUTPUT = ROOT / "spatial-app/editor-scene/Sources/Assets/ItemProps/Environment_v1.usdc"
+DEFAULT_OUTPUT = ROOT / "editor-scene/Sources/Assets/ItemProps/Environment_v1.usdc"
 
 OUTLINE_MATERIAL_NAME = "Mat_Toon_Outline"
 OUTLINE_HEX_DEFAULT = "#1B264F"

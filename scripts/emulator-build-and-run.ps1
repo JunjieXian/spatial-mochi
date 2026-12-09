@@ -119,7 +119,7 @@ function Resolve-AdbExecutable {
 }
 
 $repoRoot = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
-$spatialAppDir = Join-Path $repoRoot "spatial-app"
+$spatialAppDir = $repoRoot
 $apkPath = Join-Path $spatialAppDir "app\build\outputs\apk\debug\app-debug.apk"
 $localPropertiesPath = Join-Path $spatialAppDir "local.properties"
 $packageName = "com.sprixel.spatialpet"
@@ -278,7 +278,7 @@ Write-Ok "[Gradle] APK 构建完成: $apkPath"
 Write-Step "步骤 4/4：检测在线设备并热装启动"
 $adbPath = Resolve-AdbExecutable -LocalPropertiesPath $localPropertiesPath
 if ([string]::IsNullOrWhiteSpace($adbPath)) {
-    Write-ErrMessage "[错误] 未找到 adb.exe（已检查 spatial-app\local.properties 的 sdk.dir 与 PATH）。"
+    Write-ErrMessage "[错误] 未找到 adb.exe（已检查根目录 local.properties 的 sdk.dir 与 PATH）。"
     exit 1
 }
 Write-Info "[设备] 使用 adb: $adbPath"

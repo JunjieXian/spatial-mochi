@@ -45,13 +45,14 @@ For development, authoring, audit, unknown targets or arguments, ambiguity, or r
 ### Overview & Identity
 
 - **Application Name**: `Spatial Mochi` (`app_name` in `res/values/strings.xml` and `res/values-zh/strings.xml`)
-- **Gradle Root / Module**: `spatial-app` / `:app`
+- **Gradle Root / Module**: `.` / `:app`
 - **Package / Application ID**: `com.sprixel.spatialpet` (kept stable for package and protocol compatibility)
 - **Space Mode**: **Shared Space Volumetric** (`DefaultWindowContainer` + `Form.Volumetric`, `style="2"`, `materialbackground="0"`, `volumebasepanel="1"`, `captionbar="1"` auto-hide, no Full Space `Stage`).
 
 ### Repository Layout
 
-- `./spatial-app/`: Android/Kotlin/SpatialUI client project (`app/`), Gradle build logic (`buildSrc/`), Spatial Editor scene project (`editor-scene/`), and Gradle wrapper. Machine-specific Android SDK configuration belongs in `spatial-app/local.properties` (git-ignored).
+- `./app/`, `./buildSrc/`, `./gradle/`, `build.gradle.kts`, `settings.gradle.kts`, `gradle.properties`, `gradlew` / `gradlew.bat`: Android/Kotlin/SpatialUI client project (`:app` module, Gradle build logic, and Gradle wrapper at the repository root). Machine-specific Android SDK configuration belongs in `local.properties` (git-ignored).
+- `./editor-scene/`: Spatial Editor scene project.
 - `./relay-server/`: Standalone Node.js 24 (`ESM`) desktop relay service, Harness integration adapters (`dsh`, `claude-code`, `codex`), UDP LAN discovery responder, CLI (`bin/spatialpet-relay.mjs`), web debug console (`debug/`), and Node test suite (`test/`).
 - `./docs/`: Bilingual documentation (`docs/README.zh-CN.md`) and visual/logo assets (`docs/images/`).
 - `./scripts/` and `./emulator-build-and-run.bat`: Windows helper scripts for building, installing, and launching the debug APK onto a connected PICO device or emulator.
@@ -61,12 +62,12 @@ For development, authoring, audit, unknown targets or arguments, ambiguity, or r
 
 ### Technology Stack
 
-#### 1. Android Client (`spatial-app/`)
+#### 1. Android Client (`.`, `:app`)
 - **Toolchain**: AGP `8.13.2`, Kotlin `2.1.20` (with Compose compiler plugin), `compileSdk`/`minSdk`/`targetSdk = 35`, ABI filter `arm64-v8a`, Java 11 bytecode target (Gradle requires JDK 21 to run).
 - **PICO Spatial SDK**: BOM `6.3.4` (`spatial-core`, `spatial-ui-platform`, `spatial-ui-foundation`, `spatial-ui-design`, `spatial-ui-sense`, `spatial-ui-tracking`).
 - **Networking & Testing**: `okhttp` `4.12.0`, `junit` `4.13.2`, `org.json:json`.
 - **Editor-to-Gradle Sync**:
-  - `spatial-app/buildSrc/src/main/java/com/sprixel/gradle/EditorVolumeSize.java` and `spatial-app/app/build.gradle.kts` synchronize `editor-scene/Build/editor-scene.bundle` to `app/src/main/assets/scenes/editor-scene.bundle` before builds when present.
+  - `buildSrc/src/main/java/com/sprixel/gradle/EditorVolumeSize.java` and `app/build.gradle.kts` synchronize `editor-scene/Build/editor-scene.bundle` to `app/src/main/assets/scenes/editor-scene.bundle` before builds when present.
   - Container size and unit are read from `editor-scene/UserSettings/EditorContainerSettings.json` (converted at `1250 dp` per meter for `Meter`, or integer dp for `DevicePoint`/`Dp`) and persisted to `app/src/main/assets/scenes/editor-container-size.properties` as a fallback snapshot, injected into `AndroidManifest.xml` placeholders (`${editorVolumeDefaultSize}`, `${editorVolumeDefaultSizeUnit}`).
 - **3D Launcher Icon**: Split 3-layer icon (`icon_3d_layer_0..2.png`, `icon_3d_sdf_0..2.png`, `res/values/drawables_3d.xml`) plus `res/mipmap-xxxhdpi/ic_spatial_launcher.png` fallback referenced in `AndroidManifest.xml`.
 
@@ -81,7 +82,7 @@ For development, authoring, audit, unknown targets or arguments, ambiguity, or r
 
 ### Architecture Overview
 
-#### 1. ECS Pet Runtime (`spatial-app/app/src/main/java/com/sprixel/spatialpet/pet/`)
+#### 1. ECS Pet Runtime (`app/src/main/java/com/sprixel/spatialpet/pet/`)
 - **Components (`pet/components/`)**:
   - `LocomotionComponent`: `moveSpeed` (`0.24f` m/s), `gravity` (`4.2f` m/s²), `gravityEnabled` (`true`).
   - `AgentStateComponent`: `configPath` (`"pets/deepseek.json"`), `initialState` (`"IDLE"`), `harnessTool` (`""`).
@@ -119,28 +120,28 @@ For development, authoring, audit, unknown targets or arguments, ambiguity, or r
    - Keep `LocomotionComponent`, `AgentStateComponent`, and `InteractionComponent` annotated with `@JsonType` and implement `clone()` when adding or modifying fields.
    - Validate Editor-exposed component changes from the repository root with:
      ```bash
-     pico-cli editor sync component --component <ComponentName> --app-root ./spatial-app --editor-project ./spatial-app/editor-scene --dry-run --format json
+     pico-cli editor sync component --component <ComponentName> --app-root . --editor-project ./editor-scene --dry-run --format json
      ```
 3. **Identifier & Wire Protocol Stability**:
-   - Preserve `applicationId` (`com.sprixel.spatialpet`) and relay wire identifiers (`pico-spatialpet`, `spatialpet-relay`, `spatialpet_discover`, `spatialpet_relay`) across `spatial-app` and `relay-server` unless intentionally migrating both sides and their tests together.
+   - Preserve `applicationId` (`com.sprixel.spatialpet`) and relay wire identifiers (`pico-spatialpet`, `spatialpet-relay`, `spatialpet_discover`, `spatialpet_relay`) across `app` and `relay-server` unless intentionally migrating both sides and their tests together.
 4. **Localization & Resources**:
-   - Keep `spatial-app/app/src/main/res/values/strings.xml` and `spatial-app/app/src/main/res/values-zh/strings.xml` synchronized for all user-facing strings.
-   - Keep `spatial-app/app/src/main/AndroidManifest.xml` icon metadata (`@mipmap/ic_spatial_launcher`, `@array/icon_3d_list`, `@array/icon_sdf_list`) and `res/values/drawables_3d.xml` consistent when updating launcher artwork.
+   - Keep `app/src/main/res/values/strings.xml` and `app/src/main/res/values-zh/strings.xml` synchronized for all user-facing strings.
+   - Keep `app/src/main/AndroidManifest.xml` icon metadata (`@mipmap/ic_spatial_launcher`, `@array/icon_3d_list`, `@array/icon_sdf_list`) and `res/values/drawables_3d.xml` consistent when updating launcher artwork.
 5. **Launcher Entry Points**:
-   - `spatial-app/app/src/main/java/com/sprixel/spatialpet/platform/SpatialApplication.kt` (`launch(::mainApp)`) and `LaunchActivity.kt` (`SpatialLaunchActivity`) are the entry points declared in `AndroidManifest.xml`.
+   - `app/src/main/java/com/sprixel/spatialpet/platform/SpatialApplication.kt` (`launch(::mainApp)`) and `LaunchActivity.kt` (`SpatialLaunchActivity`) are the entry points declared in `AndroidManifest.xml`.
 
 ---
 
 ### Build, Test, and CLI Commands
 
-Run all commands relative to the repository root after cloning/forking. Ensure **JDK 21** is active (`JAVA_HOME`/`PATH`), **Android SDK Platform 35** is configured in `spatial-app/local.properties`, and **Node.js 24+** is installed for `relay-server`.
+Run all commands relative to the repository root after cloning/forking. Ensure **JDK 21** is active (`JAVA_HOME`/`PATH`), **Android SDK Platform 35** is configured in `local.properties`, and **Node.js 24+** is installed for `relay-server`.
 
-#### Android Client (`spatial-app/`)
+#### Android Client (`.`)
 ```sh
-# From ./spatial-app (use .\gradlew.bat on Windows)
+# From repository root (use .\gradlew.bat on Windows)
 ./gradlew testDebugUnitTest assembleDebug
 ```
-Debug APK output: `spatial-app/app/build/outputs/apk/debug/app-debug.apk`.
+Debug APK output: `app/build/outputs/apk/debug/app-debug.apk`.
 
 #### Relay Server (`relay-server/`)
 ```sh
@@ -151,7 +152,7 @@ npm test
 
 #### PICO CLI Workspace Setup (from repository root)
 ```sh
-pico-cli project configure --platform spatial --project ./spatial-app --workspace-root . --yes --format json
-pico-cli project detect --project ./spatial-app --workspace-root . --format json
-pico-cli doctor --project ./spatial-app --workspace-root . --platform spatial --format json
+pico-cli project configure --platform spatial --project . --workspace-root . --yes --format json
+pico-cli project detect --project . --workspace-root . --format json
+pico-cli doctor --project . --workspace-root . --platform spatial --format json
 ```

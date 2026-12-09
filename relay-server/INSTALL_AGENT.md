@@ -4,7 +4,7 @@ This document is intended for autonomous coding agents such as **Claude Code / C
 
 ## 1. Safety Boundaries (Mandatory)
 
-1. Only pull or download the `relay/` folder from the repository. Never build `spatial-app/`, and do not install Android Studio, JDK, or Gradle on the user's machine.
+1. Only pull or download the `relay-server/` folder from the repository. Never build the Android/Spatial app (`app/` / `./gradlew`), and do not install Android Studio, JDK, or Gradle on the user's machine.
 2. **Do not modify any code** unless the user explicitly requests development or debugging.
 3. **Never force-kill the user's desktop Agent processes** (e.g., `DeepSeek Harness.exe`), and never read or print any credential files (such as `~/.dsh/.credentials.yaml`).
 4. If the user only asks to integrate a specific tool (e.g., `--tool dsh`), pass only that `--tool` value; otherwise, use the default `--tool auto` to automatically detect existing local directories.
