@@ -40,86 +40,118 @@ pico-cli interact route --device <serial> --project <app-project> \
 For development, authoring, audit, unknown targets or arguments, ambiguity, or runtime failure, read `./PICO-SPATIAL-AGENTIC-TOOLS.AGENTS.md` for the full PICO Spatial plugin guidance.
 <!-- pico-cli:plugin-context:pico-spatial-agentic-tools:end -->
 
-## SpatialPet Project Notes
+## Spatial Mochi Project Guide
+
+### Overview & Identity
+
+- **Application Name**: `Spatial Mochi` (`app_name` in `res/values/strings.xml` and `res/values-zh/strings.xml`)
+- **Gradle Root / Module**: `spatial-app` / `:app`
+- **Package / Application ID**: `com.sprixel.spatialpet` (kept stable for package and protocol compatibility)
+- **Space Mode**: **Shared Space Volumetric** (`DefaultWindowContainer` + `Form.Volumetric`, `style="2"`, `materialbackground="0"`, `volumebasepanel="1"`, `captionbar="1"` auto-hide, no Full Space `Stage`).
 
 ### Repository Layout
 
-- `./spatial-app/` contains the Kotlin/Gradle Android project, app sources, tests, and Gradle wrapper. Keep the machine-specific Android SDK settings in `spatial-app/local.properties`.
-- `./relay-server/` is reserved for the V3 relay between the desktop harness and SpatialPet on the headset.
-- `./docs/` and `./AssetsRef/` hold the product documentation and reference assets. Local captures stay in `./captures/`.
-- PICO CLI manages `.agents/`, `.pico-env.json`, and the platform guidance at the repository root.
+- `./spatial-app/`: Android/Kotlin/SpatialUI client project (`app/`), Gradle build logic (`buildSrc/`), Spatial Editor scene project (`editor-scene/`), and Gradle wrapper. Machine-specific Android SDK configuration belongs in `spatial-app/local.properties` (git-ignored).
+- `./relay-server/`: Standalone Node.js 24 (`ESM`) desktop relay service, Harness integration adapters (`dsh`, `claude-code`, `codex`), UDP LAN discovery responder, CLI (`bin/spatialpet-relay.mjs`), web debug console (`debug/`), and Node test suite (`test/`).
+- `./docs/`: Bilingual documentation (`docs/README.zh-CN.md`) and visual/logo assets (`docs/images/`).
+- `./scripts/` and `./emulator-build-and-run.bat`: Windows helper scripts for building, installing, and launching the debug APK onto a connected PICO device or emulator.
+- Root `.agents/`, `.pico-env.json`, and `PICO-SPATIAL-AGENTIC-TOOLS.AGENTS.md` are managed by `pico-cli` (git-ignored).
 
-### Current State
-- **App**: `SpatialPet` (Kotlin + Jetpack Compose + PICO Spatial SDK BOM `6.3.4`) loads the Deepseek toon GLB and supports taps and pinch-drag in Shared Space.
-- **Default Space Mode**: **Shared Space Volumetric** (`DefaultWindowContainer` + `Form.Volumetric`, `materialbackground = 0`, `volumebasepanel = 1`, `captionbar = 1` auto-hide, no Full Space `Stage`). Gradle synchronizes the container size and unit from `spatial-app/editor-scene/UserSettings/EditorContainerSettings.json` at build time and uses `app/src/main/assets/scenes/editor-container-size.properties` inside `spatial-app` as its last valid snapshot for builds without usable Editor settings. The Editor stores `volumeSize` in dp at 1250 dp per meter. Gradle converts the values to meters for `Meter` and writes integer dp for `DevicePoint` or `Dp`. SpatialPet uses the raw snapshot values at the same scale until the view reports measured bounds.
-- **Package / Application ID**: `com.sprixel.spatialpet`.
-- **Existing Assets**: `AssetsRef/` and `docs/prd.md` are preserved untouched.
+---
 
-### ECS Architecture
+### Technology Stack
 
-One pet root owns three independent components in `pet/components/`. Each runtime module reads its own component. `PetSceneGlue` owns the entity lifetime and connects events across the modules.
+#### 1. Android Client (`spatial-app/`)
+- **Toolchain**: AGP `8.13.2`, Kotlin `2.1.20` (with Compose compiler plugin), `compileSdk`/`minSdk`/`targetSdk = 35`, ABI filter `arm64-v8a`, Java 11 bytecode target (Gradle requires JDK 21 to run).
+- **PICO Spatial SDK**: BOM `6.3.4` (`spatial-core`, `spatial-ui-platform`, `spatial-ui-foundation`, `spatial-ui-design`, `spatial-ui-sense`, `spatial-ui-tracking`).
+- **Networking & Testing**: `okhttp` `4.12.0`, `junit` `4.13.2`, `org.json:json`.
+- **Editor-to-Gradle Sync**:
+  - `spatial-app/buildSrc/src/main/java/com/sprixel/gradle/EditorVolumeSize.java` and `spatial-app/app/build.gradle.kts` synchronize `editor-scene/Build/editor-scene.bundle` to `app/src/main/assets/scenes/editor-scene.bundle` before builds when present.
+  - Container size and unit are read from `editor-scene/UserSettings/EditorContainerSettings.json` (converted at `1250 dp` per meter for `Meter`, or integer dp for `DevicePoint`/`Dp`) and persisted to `app/src/main/assets/scenes/editor-container-size.properties` as a fallback snapshot, injected into `AndroidManifest.xml` placeholders (`${editorVolumeDefaultSize}`, `${editorVolumeDefaultSizeUnit}`).
+- **3D Launcher Icon**: Split 3-layer icon (`icon_3d_layer_0..2.png`, `icon_3d_sdf_0..2.png`, `res/values/drawables_3d.xml`) plus `res/mipmap-xxxhdpi/ic_spatial_launcher.png` fallback referenced in `AndroidManifest.xml`.
 
-- `LocomotionComponent` exposes `moveSpeed` (0.24 m/s), `gravity` (4.2 m/s²), and `gravityEnabled` (true). `LocomotionSystem` handles movement targets, bounded drag, gravity, and shortest-arc yaw. `SpatialViewBounds.kt` measures the intersection of the view and window, using a 1 mm floor clearance and a conservative yaw envelope.
-- `AgentStateComponent` exposes `configPath` (`pets/deepseek.json`) and `initialState` (`IDLE`). `AgentStateSystem` loads and normalizes the GLB, selects clips, and returns timed `HAPPY` reactions to the latest remote base state after 1.8 seconds. An uninterrupted remote `DONE` plays `Wave` for 3.0 seconds and returns to `IDLE`. Profiles under `spatial-app/app/src/main/assets/pets/` declare the GLB path, target height, default clip, and per-state clip mappings. Deepseek uses `models/deepseek_pet_toon.glb` at 0.10 m, with `Idle` as the fallback for blank mappings.
-- `InteractionComponent` exposes `touchEnabled` and `grabEnabled` (both true). `InteractionHandler` owns hit registration, the rapid-tap window, grab lifetime, and conversion from view-local pixels to spatial meters.
-- `HomePage` registers the ECS classes and uses separate `pointerInput` blocks for tap and drag. Taps request `HAPPY`. Grab switches to `HELD` and release restores the latest remote base state. Idle pets turn toward the latest viewpoint. `PetRetryCapsule` appears only after load failure.
+#### 2. Desktop Relay Server (`relay-server/`)
+- **Runtime**: Node.js `>= 24` (`"type": "module"`), `ws` (`^8.18.0`), native `http` and `dgram` modules, built-in `node --test` runner.
+- **Services**:
+  - HTTP + WebSocket server (default port `8765`, `/api/status`, `/api/hooks/:adapter`, `/api/health`, `/ws`, `/debug`).
+  - UDP LAN discovery responder (default port `8766`, `spatialpet_discover` -> `spatialpet_relay`).
+  - Harness integrations in `integrations/` and `bin/hook-forward.mjs` for DeepSeek Harness (`dsh`), Claude Code (`claude-code`), and OpenAI Codex (`codex`).
 
-### Key Files
-- `spatial-app/app/src/main/AndroidManifest.xml`: Declares `LaunchActivity` and Shared Space Volumetric `WindowContainer` metadata (`style="2"`, `materialbackground="0"`, `volumebasepanel="1"`) with Gradle placeholders for the Editor-derived size and unit.
-- `spatial-app/app/src/main/java/com/sprixel/spatialpet/platform/SpatialApplication.kt`: Application entry calling `launch(::mainApp)`.
-- `spatial-app/app/src/main/java/com/sprixel/spatialpet/platform/LaunchActivity.kt`: Extends `SpatialLaunchActivity`.
-- `spatial-app/app/src/main/java/com/sprixel/spatialpet/Main.kt`: Configures `DefaultWindowContainer` wrapped in `PicoTheme { HomePage() }`.
-- `spatial-app/app/src/main/java/com/sprixel/spatialpet/content/HomePage.kt`: Registers and unregisters the three components and two systems, hosts the `SpatialView`, and renders the retry capsule.
-- `spatial-app/gradle/libs.versions.toml` and `spatial-app/app/build.gradle.kts` declare the PICO Spatial BOM `6.3.4` (`spatial-core`, `spatial-ui-*`, `spatial-ui-sense`, `spatial-ui-tracking`), AGP `8.13.2`, Kotlin `2.1.20`, and `compileSdk`/`minSdk`/`targetSdk = 35`.
+---
 
-### SpatialUI-Only Rule (Mandatory)
-- Build **all** 2D UI exclusively with SpatialUI (`com.pico.spatial.ui.design.*`) wrapped in `PicoTheme`, using `PicoTheme.colorScheme` and `PicoTheme.typography`.
-- **Material / Material3 is forbidden**: do not import or add `androidx.compose.material`, `androidx.compose.material3`, `MaterialTheme`, or `Scaffold`.
+### Architecture Overview
 
-### Spatial Editor Component Sync
+#### 1. ECS Pet Runtime (`spatial-app/app/src/main/java/com/sprixel/spatialpet/pet/`)
+- **Components (`pet/components/`)**:
+  - `LocomotionComponent`: `moveSpeed` (`0.24f` m/s), `gravity` (`4.2f` m/s²), `gravityEnabled` (`true`).
+  - `AgentStateComponent`: `configPath` (`"pets/deepseek.json"`), `initialState` (`"IDLE"`), `harnessTool` (`""`).
+  - `InteractionComponent`: `touchEnabled` (`true`), `grabEnabled` (`true`).
+- **Scene Orchestration (`pet/scene/`)**:
+  - `PetSceneGlue` loads `asset://scenes/editor-scene.bundle` (`Default` scene), binds the pet entity and head-mounted status bubble panel, owns ECS/system lifetime, and bridges interaction events, settings updates, and relay status updates.
+  - `SpatialViewBounds` computes the bounded floor/container movement envelope from view and window bounds.
+- **State Machine & Animation (`pet/state/`, `pet/config/`)**:
+  - `PetState` defines 6 Harness lifecycle states (`idle`, `thinking`, `working`, `waiting`, `done`, `error`) and 3 interaction states (`held`, `happy`, `sleepy`), with transient durations (`done` and `happy` default to `3.0f` seconds).
+  - `PetAnimationStateMachine` and `AgentStateSystem` handle GLB loading/normalization, NLA clip selection and crossfading, transient state fallback to the latest remote base state, and idle-to-sleepy transitions.
+  - `PetProfileCatalog` / `PetProfileConfig` read pet definitions from `app/src/main/assets/pets/*.json` (GLB path, `targetHeightMeters`, `defaultAnimation`, `defaultHarnessTool`, and per-state clip mappings).
+- **Locomotion & Interaction (`pet/locomotion/`, `pet/interaction/`)**:
+  - `LocomotionSystem` handles movement targets, bounded dragging, gravity, and shortest-arc yaw (idle pets turn toward the user's viewpoint).
+  - `InteractionHandler` handles hit registration, rapid taps (`HAPPY`), pinch-grab (`HELD`), release fallback, and pixel-to-meter conversion.
 
-Run from the repository root after applying the same session-local JDK 21 setup used for Gradle. Keep `--dry-run` to validate the Kotlin declarations and inspect Editor fields. Omit it when explicitly syncing definitions to the Editor project.
+#### 2. Relay Sync & LAN Discovery (`pet/network/`)
+- `RelayWebSocketClient`, `PetRelaySyncBridge`, and `RelayProtocol` maintain the WebSocket connection, send `register` payloads, and map incoming tool `snapshot`/`state_update` events to `PetState`.
+- `RelayLanDiscovery` discovers desktop relays via UDP broadcast (`8766`), `/24` `/api/health` subnet probes, and emulator loopback (`10.0.2.2`).
+- `RelayConfig` loads defaults from `app/src/main/assets/relay_config.json`; `RelayAddressParser` validates host/IP/WebSocket URLs; `HarnessToolOption` defines supported Harness identifiers.
 
-```powershell
-foreach ($component in "LocomotionComponent", "AgentStateComponent", "InteractionComponent") {
-    pico-cli editor sync component --component $component --app-root .\spatial-app --editor-project .\spatial-app\editor-scene --dry-run --format json
-}
+#### 3. UI & Settings (`content/`, `ui/`, `settings/`)
+- `Main.kt` configures `DefaultWindowContainer` inside `PicoTheme { HomePage() }`.
+- `HomePage.kt` registers/unregisters ECS components and systems, hosts `SpatialView`, and coordinates `PetFloatingControls` (`PetControlBar` + `ToolbarFocusController`), `PetHeadBubble`, and `SettingsSheet`.
+- `SettingsSheet` / `SettingsSections` provide tabs for Pet selection & Harness binding, Relay Connection & LAN scan, Display Language (`zh`/`en`), and About (`app_name`, version, GitHub repo link).
+- `AppSettingsRepository` (`SharedPreferencesKeyValueStore`) persists `AppSettings` (`selectedPetConfigPath`, `selectedHarnessTool`, `petHarnessTools`, `relayServerUrl`, `relayEnabled`, `language`), paired with `AppLanguage` and `AppLocaleProvider`.
+
+---
+
+### Development Rules & Conventions
+
+1. **SpatialUI-Only Rule (Mandatory)**:
+   - Build **all** 2D UI exclusively with SpatialUI (`com.pico.spatial.ui.design.*`) wrapped in `PicoTheme`, using `PicoTheme.colorScheme` and `PicoTheme.typography`.
+   - **Material / Material3 is forbidden**: never import or add `androidx.compose.material`, `androidx.compose.material3`, `MaterialTheme`, or `Scaffold`.
+2. **ECS & Spatial Editor Compatibility**:
+   - Keep `LocomotionComponent`, `AgentStateComponent`, and `InteractionComponent` annotated with `@JsonType` and implement `clone()` when adding or modifying fields.
+   - Validate Editor-exposed component changes from the repository root with:
+     ```bash
+     pico-cli editor sync component --component <ComponentName> --app-root ./spatial-app --editor-project ./spatial-app/editor-scene --dry-run --format json
+     ```
+3. **Identifier & Wire Protocol Stability**:
+   - Preserve `applicationId` (`com.sprixel.spatialpet`) and relay wire identifiers (`pico-spatialpet`, `spatialpet-relay`, `spatialpet_discover`, `spatialpet_relay`) across `spatial-app` and `relay-server` unless intentionally migrating both sides and their tests together.
+4. **Localization & Resources**:
+   - Keep `spatial-app/app/src/main/res/values/strings.xml` and `spatial-app/app/src/main/res/values-zh/strings.xml` synchronized for all user-facing strings.
+   - Keep `spatial-app/app/src/main/AndroidManifest.xml` icon metadata (`@mipmap/ic_spatial_launcher`, `@array/icon_3d_list`, `@array/icon_sdf_list`) and `res/values/drawables_3d.xml` consistent when updating launcher artwork.
+5. **Launcher Entry Points**:
+   - `spatial-app/app/src/main/java/com/sprixel/spatialpet/platform/SpatialApplication.kt` (`launch(::mainApp)`) and `LaunchActivity.kt` (`SpatialLaunchActivity`) are the entry points declared in `AndroidManifest.xml`.
+
+---
+
+### Build, Test, and CLI Commands
+
+Run all commands relative to the repository root after cloning/forking. Ensure **JDK 21** is active (`JAVA_HOME`/`PATH`), **Android SDK Platform 35** is configured in `spatial-app/local.properties`, and **Node.js 24+** is installed for `relay-server`.
+
+#### Android Client (`spatial-app/`)
+```sh
+# From ./spatial-app (use .\gradlew.bat on Windows)
+./gradlew testDebugUnitTest assembleDebug
+```
+Debug APK output: `spatial-app/app/build/outputs/apk/debug/app-debug.apk`.
+
+#### Relay Server (`relay-server/`)
+```sh
+# From ./relay-server
+npm install
+npm test
 ```
 
-### Build, Test, Install, and Run (Windows PowerShell)
-
-For quick local iteration after Spatial Editor exports, double-click `emulator-build-and-run.bat` at the repository root (or run `.\emulator-build-and-run.bat -NoPause`, optionally with `-WithTests` or `-Device <serial>`). It configures JDK 21 for the session, checks `editor-scene.bundle` and `EditorContainerSettings.json`, builds `assembleDebug`, and hot-installs/launches on an online PICO device or emulator.
-
-From the repository root, set JDK 21 for the current PowerShell session and run Gradle from `spatial-app/`.
-
-```powershell
-$env:JAVA_HOME = "C:\Users\78158\AppData\Local\Programs\Android Studio\jbr"
-$env:PATH = "$env:JAVA_HOME\bin;$env:PATH"
-Push-Location .\spatial-app
-try {
-    .\gradlew.bat testDebugUnitTest assembleDebug
-} finally {
-    Pop-Location
-}
-```
-
-The debug APK is `spatial-app/app/build/outputs/apk/debug/app-debug.apk` relative to the repository root. Run the following from that root when emulator validation is needed.
-
-```powershell
-pico-cli emulator start --avd Pico_Emulator_6_3 --version 6.3 --format json -y
-pico-cli app install .\spatial-app\app\build\outputs\apk\debug\app-debug.apk --device emulator-5554
-pico-cli app launch com.sprixel.spatialpet --activity .platform.LaunchActivity --device emulator-5554
-pico-cli emulator stop --avd Pico_Emulator_6_3 --format json
-```
-
-### PICO CLI Project and Workspace Roots
-
-Use `--project "D:\Projects\PicoOS6\SpatialPet\spatial-app" --workspace-root "D:\Projects\PicoOS6\SpatialPet"` for project configuration, detection, and diagnostics. PICO CLI reads the Android project from `--project` and manages the agent resources under `--workspace-root`. Use the same session-local JDK 21 setup as for Gradle.
-
-```powershell
-$spatialProject = "D:\Projects\PicoOS6\SpatialPet\spatial-app"
-$spatialWorkspace = "D:\Projects\PicoOS6\SpatialPet"
-pico-cli project configure --platform spatial --project $spatialProject --workspace-root $spatialWorkspace --agent-tool antigravity codex --yes --format json
-pico-cli project detect --project $spatialProject --workspace-root $spatialWorkspace --format json
-pico-cli doctor --project $spatialProject --workspace-root $spatialWorkspace --agent-tool antigravity codex --platform spatial --format json
+#### PICO CLI Workspace Setup (from repository root)
+```sh
+pico-cli project configure --platform spatial --project ./spatial-app --workspace-root . --yes --format json
+pico-cli project detect --project ./spatial-app --workspace-root . --format json
+pico-cli doctor --project ./spatial-app --workspace-root . --platform spatial --format json
 ```
