@@ -35,7 +35,7 @@
 
 无需手动修改任何配置文件，也不必打开调试网页。直接把本仓库地址或本地路径发给你的 **DeepSeek Harness**、**Claude Code** 或 **Codex**，附上下面这句话即可：
 
-> 帮我安装 `https://github.com/JunjieXian/spatial-mochi/relay-server/INSTALL_AGENT.md`，并用 `doctor --probe` 与 `status` 自检后告诉我头显端需要的连接信息。
+> 帮我安装 [`https://github.com/JunjieXian/spatial-mochi/relay-server/INSTALL_AGENT.md`](https://github.com/JunjieXian/spatial-mochi/blob/main/relay-server/INSTALL_AGENT.md)，并用 `doctor --probe` 与 `status` 自检后告诉我头显端需要的连接信息。
 
 电脑端就绪后，在 PICO 头显上完成连接：
 1. 打开 **Spatial Mochi**，点击底部胶囊栏的 **设置（⚙️）** 按钮。

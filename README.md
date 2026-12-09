@@ -35,7 +35,7 @@ English | [简体中文](./docs/README.zh-CN.md)
 
 Give **DeepSeek Harness**, **Claude Code**, or **Codex** the repository URL or the path to your local clone, along with the prompt below. Your agent handles setup without manual configuration edits or a browser-based debug console.
 
-> Please install Spatial Mochi by following [`relay-server/INSTALL_AGENT.md`](./relay-server/INSTALL_AGENT.md), verify the setup with `doctor --probe` and `status`, and tell me how to connect my PICO headset.
+> Please install Spatial Mochi by following [`https://github.com/JunjieXian/spatial-mochi/blob/main/relay-server/INSTALL_AGENT.md`](https://github.com/JunjieXian/spatial-mochi/blob/main/relay-server/INSTALL_AGENT.md), verify the setup with `doctor --probe` and `status`, and tell me how to connect my PICO headset.
 
 Once setup is complete on your computer, connect from your PICO headset.
 
