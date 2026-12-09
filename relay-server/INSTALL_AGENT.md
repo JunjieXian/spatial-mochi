@@ -1,4 +1,4 @@
-# SpatialPet Relay — AI Agent Installation & Operations Checklist
+# Spatial Mochi Relay — AI Agent Installation & Operations Checklist
 
 This document is intended for autonomous coding agents such as **Claude Code / Codex / DeepSeek Harness (`dsh`)**. Please execute the following checks and commands strictly in order. All install and uninstall operations are idempotent and automatically create a `.spatialpet.bak` backup before modifying any existing user configuration files.
 

@@ -87,4 +87,22 @@ class PetHeadBubbleTest {
         assertFalse(bubble.visible)
         assertEquals(PetState.IDLE, bubble.state)
     }
+
+    @Test
+    fun autoSleepyBubbleAppearsAfterIdleTimeoutAndHidesOnWake() {
+        val machine = PetAnimationStateMachine()
+        assertFalse(resolvePetBubbleUiState(machine.visualStatus).visible)
+
+        machine.tick(300f)
+        val sleepyBubble = resolvePetBubbleUiState(machine.visualStatus)
+        assertTrue(sleepyBubble.visible)
+        assertEquals(PetState.SLEEPY, sleepyBubble.state)
+        assertEquals("💤", sleepyBubble.emoji)
+        assertEquals(PetBubbleMotion.SLEEPY_DRIFT, sleepyBubble.motion)
+
+        machine.applyRemoteState(PetState.IDLE)
+        val wokeBubble = resolvePetBubbleUiState(machine.visualStatus)
+        assertFalse(wokeBubble.visible)
+        assertEquals(PetState.IDLE, wokeBubble.state)
+    }
 }

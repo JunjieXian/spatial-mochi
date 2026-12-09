@@ -1,6 +1,6 @@
-# SpatialPet Relay Server
+# Spatial Mochi Relay Server
 
-桌面端开发工具通过 HTTP 上报状态，PICO 上的 SpatialPet 通过 WebSocket 接收状态。服务使用 Node.js 24 的原生 HTTP 模块和 `ws`，状态、连接和最近 100 条状态更新保存在内存中。
+桌面端开发工具通过 HTTP 上报状态，PICO 上的 Spatial Mochi 通过 WebSocket 接收状态。服务使用 Node.js 24 的原生 HTTP 模块和 `ws`，状态、连接和最近 100 条状态更新保存在内存中。
 
 > 如需让 AI Agent 自动完成本机接入，可直接参考 [INSTALL_AGENT.md](./INSTALL_AGENT.md)。
 
@@ -17,7 +17,7 @@ node ./bin/spatialpet-relay.mjs start --daemon    # 脱钩后台启动（日志�
 node ./bin/spatialpet-relay.mjs status            # 查看在线状态、PICO 客户端、Harness 状态与连接地址
 node ./bin/spatialpet-relay.mjs doctor --probe    # 自检 Node 版本、ws 依赖、WS 与 Hook 路由（不污染工具状态）
 node ./bin/spatialpet-relay.mjs stop              # 停止后台守护进程
-node ./bin/spatialpet-relay.mjs uninstall         # 精准移除 SpatialPet 注入项并保留用户原有配置
+node ./bin/spatialpet-relay.mjs uninstall         # 精准移除 Spatial Mochi 注入项并保留用户原有配置
 ```
 
 ### CLI 子命令参数说明

@@ -1,84 +1,74 @@
-<?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+<?xml version="1.0" encoding="utf-8" standalone="no"?>
+<manifest
+    xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
-
-    <uses-permission android:name="android.permission.INTERNET" />
-    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
-
+    <uses-permission android:name="android.permission.INTERNET"/>
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
     <application
-        android:name=".platform.SpatialApplication"
-        android:usesCleartextTraffic="true"
         android:dataExtractionRules="@xml/data_extraction_rules"
         android:fullBackupContent="@xml/backup_rules"
         android:icon="@mipmap/ic_spatial_launcher"
         android:label="@string/app_name"
+        android:name=".platform.SpatialApplication"
         android:roundIcon="@mipmap/ic_spatial_launcher"
         android:supportsRtl="true"
         android:theme="@style/Theme.SpatialPetTheme"
+        android:usesCleartextTraffic="true"
         tools:targetApi="31">
-
         <activity
-            android:name=".platform.LaunchActivity"
             android:exported="true"
             android:launchMode="singleTask"
+            android:name=".platform.LaunchActivity"
             android:theme="@style/Theme.SpatialPetTheme">
             <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
+                <action android:name="android.intent.action.MAIN"/>
+                <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
-
             <!-- Shared Space Volumetric DefaultWindowContainer Configuration -->
             <meta-data
                 android:name="pico.spatial.windowcontainer.id"
                 android:value="SpatialPetVolumeContainer" />
-
             <!-- Form.Volumetric ("2"): 3D volume container in Shared Space -->
             <meta-data
                 android:name="pico.spatial.windowcontainer.style"
                 android:value="2" />
-
             <!-- Default scene Volume synchronized from EditorContainerSettings.json at build time. -->
             <meta-data
                 android:name="pico.spatial.windowcontainer.defaultsize"
                 android:value="${editorVolumeDefaultSize}" />
-
             <meta-data
                 android:name="pico.spatial.windowcontainer.defaultsize.unit"
                 android:value="${editorVolumeDefaultSizeUnit}" />
-
             <!-- ContentMinSize ("1"): supports natural volumetric sizing -->
             <meta-data
                 android:name="pico.spatial.windowcontainer.resizetype"
                 android:value="1" />
-
             <!-- UniformResizable ("1"): preserves proportions when resized -->
             <meta-data
                 android:name="pico.spatial.windowcontainer.resizerestriction"
                 android:value="1" />
-
             <!-- WorldScale.Dynamic ("1"): stays comfortable at viewing distance -->
             <meta-data
                 android:name="pico.spatial.windowcontainer.worldscaletype"
                 android:value="1" />
-
             <!-- CaptionBarType.AutomaticHide ("1"): unobtrusive system grab bar -->
             <meta-data
                 android:name="pico.spatial.windowcontainer.captionbar"
                 android:value="1" />
-
             <!-- Material background disabled ("0"): pure floating 3D pet without 2D glass panel -->
             <meta-data
                 android:name="pico.spatial.windowcontainer.materialbackground"
                 android:value="0" />
-
             <!-- VolumeBasePanelType.None ("1"): never show the system volumetric base panel -->
             <meta-data
                 android:name="pico.spatial.windowcontainer.volumebasepanel"
                 android:value="1" />
         </activity>
-
-        <meta-data android:name="icon.3d.list" android:resource="@array/icon_3d_list" />
-        <meta-data android:name="icon.sdf.list" android:resource="@array/icon_sdf_list" />
+        <meta-data
+            android:name="icon.3d.list"
+            android:resource="@array/icon_3d_list" />
+        <meta-data
+            android:name="icon.sdf.list"
+            android:resource="@array/icon_sdf_list" />
     </application>
-
 </manifest>

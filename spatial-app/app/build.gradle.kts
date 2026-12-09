@@ -27,7 +27,7 @@ android {
         minSdk = 35
         targetSdk = 35
         versionCode = 1
-        versionName = "1.0"
+        versionName = "0.1.0"
 
         manifestPlaceholders["editorVolumeDefaultSize"] = editorVolumeSize.manifestSize()
         manifestPlaceholders["editorVolumeDefaultSizeUnit"] = editorVolumeSize.manifestUnit()

@@ -27,6 +27,6 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "SpatialPet"
+rootProject.name = "Spatial Mochi"
 
 include(":app")

@@ -1,4 +1,16 @@
-﻿[CmdletBinding()]
+﻿<#
+.SYNOPSIS
+    Builds Spatial Mochi and deploys it to an online PICO emulator or connected headset.
+
+.DESCRIPTION
+    emulator-build-and-run.ps1 configures a session-scoped JDK 21, verifies Spatial Editor
+    bundle and container size metadata, runs Gradle assembleDebug (and optional unit tests),
+    and installs/launches com.sprixel.spatialpet on the target PICO device via pico-cli or adb.
+
+.EXAMPLE
+    .\emulator-build-and-run.bat -NoPause -WithTests
+#>
+[CmdletBinding()]
 param(
     [switch]$WithTests,
     [switch]$NoPause,
@@ -393,7 +405,7 @@ if ($pidExit -ne 0 -or [string]::IsNullOrWhiteSpace($appPid)) {
 }
 
 Write-Ok "=================================================================="
-Write-Ok "[完成] SpatialPet 构建并热装启动成功！"
+Write-Ok "[完成] Spatial Mochi 构建并热装启动成功！"
 Write-Ok "  APK 路径 : $apkPath"
 Write-Ok "  目标设备 : $targetDevice"
 Write-Ok "  进程 PID : $appPid"

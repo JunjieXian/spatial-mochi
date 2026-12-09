@@ -48,11 +48,20 @@ data class LoadedPetVisual(
  *
  * Transient states ([PetState.isTransient], driven by [PetState.defaultDurationSeconds])
  * automatically return to [PetState.IDLE] or the latest [remoteBaseState] after their configured
- * duration elapses in [tick].
+ * duration elapses in [tick]. Continuous [PetState.IDLE] time without interaction transitions to
+ * [PetState.SLEEPY] after [idleToSleepySeconds], and any subsequent state update or local
+ * interaction wakes it back up and resets the idle timer.
  */
 class PetAnimationStateMachine(
     initialState: PetState = PetState.IDLE,
+    private val idleToSleepySeconds: Float = DEFAULT_IDLE_TO_SLEEPY_SECONDS,
 ) {
+    init {
+        require(idleToSleepySeconds.isFinite() && idleToSleepySeconds > 0f) {
+            "idleToSleepySeconds must be finite and positive: $idleToSleepySeconds"
+        }
+    }
+
     var currentState: PetState = initialState
         private set
 
@@ -73,6 +82,9 @@ class PetAnimationStateMachine(
         private set
 
     var locallyHeld: Boolean = false
+        private set
+
+    var idleElapsedSeconds: Float = 0f
         private set
 
     val visualStatus: PetVisualStatus
@@ -98,6 +110,8 @@ class PetAnimationStateMachine(
      * and local transient reactions until [releaseHold] is called.
      */
     fun beginHold() {
+        idleElapsedSeconds = 0f
+        wakeUpSleepyBaseIfNeeded()
         locallyHeld = true
         currentState = PetState.HELD
         currentDetail = ""
@@ -124,7 +138,9 @@ class PetAnimationStateMachine(
             beginHold()
             return
         }
+        idleElapsedSeconds = 0f
         if (locallyHeld) return
+        wakeUpSleepyBaseIfNeeded()
         val isExplicitOverride = durationSeconds != null
         val resolvedDuration =
             if (isExplicitOverride) {
@@ -155,9 +171,13 @@ class PetAnimationStateMachine(
         detail: String = "",
         tool: String = "",
     ) {
+        idleElapsedSeconds = 0f
         val normalizedDetail = detail.trim()
         val normalizedTool = tool.trim()
         val isRemoteReaction = state.isTransient && state.category == PetStateCategory.INTERACTION
+        if (state != PetState.SLEEPY) {
+            wakeUpSleepyBaseIfNeeded()
+        }
         if (!isRemoteReaction) {
             if (state.isTransient) {
                 remoteBaseState = PetState.IDLE
@@ -188,6 +208,7 @@ class PetAnimationStateMachine(
     fun releaseHold() {
         if (!locallyHeld) return
         locallyHeld = false
+        idleElapsedSeconds = 0f
         applyActiveState(
             newState = remoteBaseState,
             durationSeconds = null,
@@ -196,6 +217,14 @@ class PetAnimationStateMachine(
             detail = remoteBaseDetail,
             tool = remoteBaseTool,
         )
+    }
+
+    private fun wakeUpSleepyBaseIfNeeded() {
+        if (remoteBaseState == PetState.SLEEPY) {
+            remoteBaseState = PetState.IDLE
+            remoteBaseDetail = ""
+            remoteBaseTool = ""
+        }
     }
 
     /**
@@ -235,23 +264,44 @@ class PetAnimationStateMachine(
     }
 
     /**
-     * Advances any active reaction timer by [dtSeconds], ignoring non-finite or non-positive deltas.
+     * Advances active transient timers and the [PetState.IDLE] auto-sleepy timer by [dtSeconds],
+     * ignoring non-finite or non-positive deltas.
      */
     fun tick(dtSeconds: Float): PetState {
         if (!dtSeconds.isFinite() || dtSeconds <= 0f) {
             return currentState
         }
-        val remaining = remainingDurationSeconds ?: return currentState
-        val updated = remaining - dtSeconds
-        if (updated <= 0f) {
-            remainingDurationSeconds = null
-            localReactionActive = false
-            hasExplicitTimerOverride = false
-            currentState = remoteBaseState
-            currentDetail = remoteBaseDetail
-            currentTool = remoteBaseTool
+        val remaining = remainingDurationSeconds
+        if (remaining != null) {
+            idleElapsedSeconds = 0f
+            val updated = remaining - dtSeconds
+            if (updated <= 0f) {
+                remainingDurationSeconds = null
+                localReactionActive = false
+                hasExplicitTimerOverride = false
+                currentState = remoteBaseState
+                currentDetail = remoteBaseDetail
+                currentTool = remoteBaseTool
+            } else {
+                remainingDurationSeconds = updated
+            }
+            return currentState
+        }
+        if (currentState == PetState.IDLE && !locallyHeld) {
+            idleElapsedSeconds += dtSeconds
+            if (idleElapsedSeconds >= idleToSleepySeconds) {
+                idleElapsedSeconds = 0f
+                applyActiveState(
+                    newState = PetState.SLEEPY,
+                    durationSeconds = null,
+                    isLocalReaction = false,
+                    isExplicitTimerOverride = false,
+                    detail = "",
+                    tool = "",
+                )
+            }
         } else {
-            remainingDurationSeconds = updated
+            idleElapsedSeconds = 0f
         }
         return currentState
     }
@@ -279,6 +329,8 @@ class PetAnimationStateMachine(
     }
 
     companion object {
+        const val DEFAULT_IDLE_TO_SLEEPY_SECONDS: Float = 300f
+
         private fun findMatchingClip(
             availableClips: Set<String>,
             targetName: String,

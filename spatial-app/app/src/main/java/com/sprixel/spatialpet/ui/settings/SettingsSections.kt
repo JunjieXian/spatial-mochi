@@ -924,7 +924,7 @@ internal fun LanguageSettingsSection(
     }
 }
 
-private const val GITHUB_REPO_URL: String = "https://github.com/JunjieXian/spatial-pet"
+private const val GITHUB_REPO_URL: String = "https://github.com/JunjieXian/spatial-mochi"
 
 @Composable
 internal fun AboutSettingsSection() {

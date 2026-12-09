@@ -88,7 +88,7 @@ foreach ($component in "LocomotionComponent", "AgentStateComponent", "Interactio
 
 ### Build, Test, Install, and Run (Windows PowerShell)
 
-For quick local iteration after Spatial Editor exports, double-click `build-and-run.bat` at the repository root (or run `.\build-and-run.bat -NoPause`, optionally with `-WithTests` or `-Device <serial>`). It configures JDK 21 for the session, checks `editor-scene.bundle` and `EditorContainerSettings.json`, builds `assembleDebug`, and hot-installs/launches on an online PICO device or emulator.
+For quick local iteration after Spatial Editor exports, double-click `emulator-build-and-run.bat` at the repository root (or run `.\emulator-build-and-run.bat -NoPause`, optionally with `-WithTests` or `-Device <serial>`). It configures JDK 21 for the session, checks `editor-scene.bundle` and `EditorContainerSettings.json`, builds `assembleDebug`, and hot-installs/launches on an online PICO device or emulator.
 
 From the repository root, set JDK 21 for the current PowerShell session and run Gradle from `spatial-app/`.
 

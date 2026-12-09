@@ -1,5 +1,5 @@
 <resources>
-    <string name="app_name">SpatialPet</string>
+    <string name="app_name">Spatial Mochi</string>
     <string name="pet_state_idle">Idle</string>
     <string name="pet_state_thinking">Thinking</string>
     <string name="pet_state_working">Working</string>
@@ -95,6 +95,6 @@
     <string name="settings_about_step_2_desc">Keep your headset and PC on the same LAN, then switch to the Connection tab to scan and connect.</string>
     <string name="settings_about_repo_title">Open Source</string>
     <string name="settings_about_repo_subtitle">Source code, setup guides, and updates are hosted on GitHub under the MIT License.</string>
-    <string name="settings_about_repo_name">GitHub · JunjieXian/spatial-pet</string>
+    <string name="settings_about_repo_name">GitHub · JunjieXian/spatial-mochi</string>
     <string name="settings_about_repo_open_cd">Open GitHub repository</string>
 </resources>

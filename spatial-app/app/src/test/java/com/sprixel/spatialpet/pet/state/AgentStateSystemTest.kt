@@ -649,6 +649,7 @@ class AgentStateSystemTest {
         assertEquals(PetState.SLEEPY, stateMachine.remoteBaseState)
 
         // Local beginHold() takes highest priority over local HAPPY and remote updates until releaseHold()
+        // and wakes any active remote SLEEPY base state back to IDLE.
         stateMachine.beginHold()
         assertTrue(stateMachine.locallyHeld)
         assertEquals(PetState.HELD, stateMachine.currentState)
@@ -658,7 +659,7 @@ class AgentStateSystemTest {
 
         stateMachine.applyRemoteState(PetState.HAPPY)
         assertEquals(PetState.HELD, stateMachine.currentState)
-        assertEquals(PetState.SLEEPY, stateMachine.remoteBaseState)
+        assertEquals(PetState.IDLE, stateMachine.remoteBaseState)
 
         stateMachine.applyRemoteState(PetState.WAITING)
         assertEquals(PetState.HELD, stateMachine.currentState)
@@ -684,6 +685,245 @@ class AgentStateSystemTest {
         assertEquals(PetState.IDLE, stateMachine.remoteBaseState)
         stateMachine.releaseHold()
         assertEquals(PetState.IDLE, stateMachine.currentState)
+    }
+
+    @Test
+    fun stateMachine_autoEntersSleepyAfterFiveMinutesOfUninterruptedIdleWithCrossfade() {
+        assertEquals(300f, PetAnimationStateMachine.DEFAULT_IDLE_TO_SLEEPY_SECONDS, 1e-6f)
+
+        val stateMachine = PetAnimationStateMachine(initialState = PetState.IDLE)
+        val startedClips = mutableListOf<Pair<String, Float>>()
+        val tracker =
+            ClipPlaybackTracker<String>(
+                stopAndClose = {},
+                startPlayback = { clipName, transitionDuration ->
+                    startedClips.add(clipName to transitionDuration)
+                    listOf(clipName)
+                },
+            )
+        val config =
+            PetProfileConfig(
+                id = "deepseek",
+                name = "Deepseek",
+                glbPath = "models/deepseek_pet_toon.glb",
+                targetHeightMeters = 0.10f,
+                defaultAnimation = "Idle",
+                animations =
+                    mapOf(
+                        PetState.IDLE to "Idle",
+                        PetState.SLEEPY to "Sleepy",
+                        PetState.HAPPY to "Happy",
+                    ),
+            )
+        val availableClips = linkedSetOf("Idle", "Sleepy", "Happy")
+
+        assertTrue(
+            tracker.syncToClip(
+                stateMachine.resolveTargetClip(config, availableClips),
+                resolveTransitionDurationSeconds(stateMachine.currentState, hasActiveClip = false),
+            ),
+        )
+
+        // Invalid dt values never advance the idle countdown
+        for (invalidDt in listOf(Float.NaN, Float.POSITIVE_INFINITY, Float.NEGATIVE_INFINITY, 0f, -5f)) {
+            assertEquals(PetState.IDLE, stateMachine.tick(invalidDt))
+        }
+        assertEquals(0f, stateMachine.idleElapsedSeconds, 1e-6f)
+
+        // Just under 300s remains IDLE
+        assertEquals(PetState.IDLE, stateMachine.tick(299.9f))
+        assertEquals(299.9f, stateMachine.idleElapsedSeconds, 1e-4f)
+        assertEquals(PetState.IDLE, stateMachine.remoteBaseState)
+
+        // Crossing 300s transitions to SLEEPY with 0.35s cross-fade and keeps remoteBaseState IDLE
+        assertEquals(PetState.SLEEPY, stateMachine.tick(0.1f))
+        assertEquals(0f, stateMachine.idleElapsedSeconds, 1e-6f)
+        assertEquals(PetState.IDLE, stateMachine.remoteBaseState)
+        assertFalse(stateMachine.hasActiveTimer)
+
+        val sleepyTransitionDuration =
+            resolveTransitionDurationSeconds(
+                toState = stateMachine.currentState,
+                hasActiveClip = tracker.activeClipName != null,
+            )
+        assertEquals(STANDARD_TRANSITION_DURATION_SECONDS, sleepyTransitionDuration, 1e-6f)
+        assertTrue(
+            tracker.syncToClip(
+                stateMachine.resolveTargetClip(config, availableClips),
+                sleepyTransitionDuration,
+            ),
+        )
+        assertEquals(
+            listOf("Idle" to 0f, "Sleepy" to STANDARD_TRANSITION_DURATION_SECONDS),
+            startedClips,
+        )
+
+        // Staying in SLEEPY never restarts the idle countdown
+        assertEquals(PetState.SLEEPY, stateMachine.tick(600f))
+        assertEquals(0f, stateMachine.idleElapsedSeconds, 1e-6f)
+    }
+
+    @Test
+    fun stateMachine_interactionsAndRemoteUpdatesNearFiveMinutesResetIdleTimer() {
+        // Tap (HAPPY) at 299.9s resets timer; after HAPPY expires, a full 300s is required
+        val tapMachine = PetAnimationStateMachine(initialState = PetState.IDLE)
+        assertEquals(PetState.IDLE, tapMachine.tick(299.9f))
+        tapMachine.transitionTo(PetState.HAPPY)
+        assertEquals(PetState.HAPPY, tapMachine.currentState)
+        assertEquals(0f, tapMachine.idleElapsedSeconds, 1e-6f)
+        assertEquals(PetState.HAPPY, tapMachine.tick(2.9f))
+        assertEquals(PetState.IDLE, tapMachine.tick(0.2f))
+        assertEquals(0f, tapMachine.idleElapsedSeconds, 1e-6f)
+        assertEquals(PetState.IDLE, tapMachine.tick(299.9f))
+        assertEquals(PetState.SLEEPY, tapMachine.tick(0.1f))
+
+        // Grab (HELD) at 299.9s resets timer; holding > 300s stays HELD; release requires full 300s
+        val holdMachine = PetAnimationStateMachine(initialState = PetState.IDLE)
+        assertEquals(PetState.IDLE, holdMachine.tick(299.9f))
+        holdMachine.beginHold()
+        assertEquals(PetState.HELD, holdMachine.currentState)
+        assertEquals(0f, holdMachine.idleElapsedSeconds, 1e-6f)
+        assertEquals(PetState.HELD, holdMachine.tick(500f))
+        assertEquals(0f, holdMachine.idleElapsedSeconds, 1e-6f)
+        holdMachine.releaseHold()
+        assertEquals(PetState.IDLE, holdMachine.currentState)
+        assertEquals(0f, holdMachine.idleElapsedSeconds, 1e-6f)
+        assertEquals(PetState.IDLE, holdMachine.tick(299.9f))
+        assertEquals(PetState.SLEEPY, holdMachine.tick(0.1f))
+
+        // Explicit remote IDLE at 299.9s resets timer
+        val remoteIdleMachine = PetAnimationStateMachine(initialState = PetState.IDLE)
+        assertEquals(PetState.IDLE, remoteIdleMachine.tick(299.9f))
+        remoteIdleMachine.applyRemoteState(PetState.IDLE)
+        assertEquals(PetState.IDLE, remoteIdleMachine.currentState)
+        assertEquals(0f, remoteIdleMachine.idleElapsedSeconds, 1e-6f)
+        assertEquals(PetState.IDLE, remoteIdleMachine.tick(299.9f))
+        assertEquals(PetState.SLEEPY, remoteIdleMachine.tick(0.1f))
+
+        // Remote WORKING at 299.9s resets timer and never enters SLEEPY until back in IDLE for 300s
+        val remoteWorkMachine = PetAnimationStateMachine(initialState = PetState.IDLE)
+        assertEquals(PetState.IDLE, remoteWorkMachine.tick(299.9f))
+        remoteWorkMachine.applyRemoteState(PetState.WORKING)
+        assertEquals(PetState.WORKING, remoteWorkMachine.currentState)
+        assertEquals(0f, remoteWorkMachine.idleElapsedSeconds, 1e-6f)
+        assertEquals(PetState.WORKING, remoteWorkMachine.tick(500f))
+        remoteWorkMachine.applyRemoteState(PetState.IDLE)
+        assertEquals(0f, remoteWorkMachine.idleElapsedSeconds, 1e-6f)
+        assertEquals(PetState.IDLE, remoteWorkMachine.tick(299.9f))
+        assertEquals(PetState.SLEEPY, remoteWorkMachine.tick(0.1f))
+    }
+
+    @Test
+    fun stateMachine_nonIdleStatesNeverAutoEnterSleepy() {
+        val nonIdleSustained =
+            listOf(
+                PetState.THINKING,
+                PetState.WORKING,
+                PetState.WAITING,
+                PetState.ERROR,
+                PetState.HELD,
+                PetState.SLEEPY,
+            )
+        for (state in nonIdleSustained) {
+            val machine = PetAnimationStateMachine(initialState = state)
+            assertEquals(state, machine.tick(600f))
+            assertEquals(0f, machine.idleElapsedSeconds, 1e-6f)
+        }
+
+        // Transient DONE plays out cleanly and only begins counting toward SLEEPY after returning to IDLE
+        val doneMachine = PetAnimationStateMachine(initialState = PetState.DONE)
+        assertEquals(PetState.IDLE, doneMachine.tick(10f))
+        assertEquals(0f, doneMachine.idleElapsedSeconds, 1e-6f)
+        assertEquals(PetState.IDLE, doneMachine.tick(299.9f))
+        assertEquals(PetState.SLEEPY, doneMachine.tick(0.1f))
+    }
+
+    @Test
+    fun stateMachine_autoSleepyWakesImmediatelyOnAnyInteractionOrRemoteStateChange() {
+        // 1) Tap wakes auto-SLEEPY into HAPPY, then returns to IDLE and restarts 300s countdown
+        val tapWake = PetAnimationStateMachine(initialState = PetState.IDLE)
+        assertEquals(PetState.SLEEPY, tapWake.tick(300f))
+        tapWake.transitionTo(PetState.HAPPY)
+        assertEquals(PetState.HAPPY, tapWake.currentState)
+        assertEquals(PetState.IDLE, tapWake.tick(3.1f))
+        assertEquals(0f, tapWake.idleElapsedSeconds, 1e-6f)
+        assertEquals(PetState.IDLE, tapWake.tick(299.9f))
+        assertEquals(PetState.SLEEPY, tapWake.tick(0.1f))
+
+        // 2) Hold wakes auto-SLEEPY into HELD, release returns to IDLE and restarts 300s countdown
+        val holdWake = PetAnimationStateMachine(initialState = PetState.IDLE)
+        assertEquals(PetState.SLEEPY, holdWake.tick(300f))
+        holdWake.beginHold()
+        assertEquals(PetState.HELD, holdWake.currentState)
+        holdWake.releaseHold()
+        assertEquals(PetState.IDLE, holdWake.currentState)
+        assertEquals(0f, holdWake.idleElapsedSeconds, 1e-6f)
+        assertEquals(PetState.IDLE, holdWake.tick(299.9f))
+        assertEquals(PetState.SLEEPY, holdWake.tick(0.1f))
+
+        // 3) Remote states (thinking, working, waiting, error, held, done, happy, explicit idle) wake auto-SLEEPY
+        for (remoteState in PetState.entries.filter { it != PetState.SLEEPY }) {
+            val remoteWake = PetAnimationStateMachine(initialState = PetState.IDLE)
+            assertEquals(PetState.SLEEPY, remoteWake.tick(300f))
+            remoteWake.applyRemoteState(remoteState)
+            assertEquals("Expected $remoteState to wake auto-SLEEPY", remoteState, remoteWake.currentState)
+            assertEquals(0f, remoteWake.idleElapsedSeconds, 1e-6f)
+            if (remoteState.isTransient) {
+                assertEquals(PetState.IDLE, remoteWake.tick(3.1f))
+                assertEquals(0f, remoteWake.idleElapsedSeconds, 1e-6f)
+            }
+        }
+    }
+
+    @Test
+    fun stateMachine_remoteManualSleepyWakesThoroughlyOnLocalTapOrHoldAndValidatesThreshold() {
+        // Local tap thoroughly wakes remote SLEEPY so it does not revert after HAPPY finishes
+        val tapMachine = PetAnimationStateMachine(initialState = PetState.IDLE, idleToSleepySeconds = 10f)
+        tapMachine.applyRemoteState(PetState.SLEEPY, detail = "Taking a nap", tool = "codex")
+        assertEquals(PetState.SLEEPY, tapMachine.currentState)
+        assertEquals(PetState.SLEEPY, tapMachine.remoteBaseState)
+
+        tapMachine.transitionTo(PetState.HAPPY)
+        assertEquals(PetState.HAPPY, tapMachine.currentState)
+        assertEquals(PetState.IDLE, tapMachine.remoteBaseState)
+        assertEquals("", tapMachine.remoteBaseDetail)
+        assertEquals(PetState.IDLE, tapMachine.tick(3.1f))
+        assertEquals(0f, tapMachine.idleElapsedSeconds, 1e-6f)
+        assertEquals(PetState.IDLE, tapMachine.tick(9.9f))
+        assertEquals(PetState.SLEEPY, tapMachine.tick(0.1f))
+
+        // Local grab thoroughly wakes remote SLEEPY so releaseHold() returns to IDLE
+        val holdMachine = PetAnimationStateMachine(initialState = PetState.IDLE, idleToSleepySeconds = 10f)
+        holdMachine.applyRemoteState(PetState.SLEEPY, detail = "Nap", tool = "dsh")
+        holdMachine.beginHold()
+        assertEquals(PetState.HELD, holdMachine.currentState)
+        assertEquals(PetState.IDLE, holdMachine.remoteBaseState)
+        holdMachine.releaseHold()
+        assertEquals(PetState.IDLE, holdMachine.currentState)
+        assertEquals("", holdMachine.currentDetail)
+        assertEquals(0f, holdMachine.idleElapsedSeconds, 1e-6f)
+        assertEquals(PetState.IDLE, holdMachine.tick(9.9f))
+        assertEquals(PetState.SLEEPY, holdMachine.tick(0.1f))
+
+        // Remote HAPPY also wakes remote SLEEPY base to IDLE
+        val remoteHappyMachine = PetAnimationStateMachine(initialState = PetState.IDLE)
+        remoteHappyMachine.applyRemoteState(PetState.SLEEPY)
+        remoteHappyMachine.applyRemoteState(PetState.HAPPY)
+        assertEquals(PetState.HAPPY, remoteHappyMachine.currentState)
+        assertEquals(PetState.IDLE, remoteHappyMachine.remoteBaseState)
+        assertEquals(PetState.IDLE, remoteHappyMachine.tick(3.1f))
+
+        // Invalid custom thresholds are rejected
+        for (invalidThreshold in listOf(0f, -1f, Float.NaN, Float.POSITIVE_INFINITY, Float.NEGATIVE_INFINITY)) {
+            val rejected =
+                runCatching {
+                    PetAnimationStateMachine(idleToSleepySeconds = invalidThreshold)
+                }.exceptionOrNull()
+            assertTrue(
+                "Expected IllegalArgumentException for threshold=$invalidThreshold",
+                rejected is IllegalArgumentException,
+            )
+        }
     }
 
     @Test

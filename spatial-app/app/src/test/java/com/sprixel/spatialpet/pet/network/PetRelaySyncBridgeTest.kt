@@ -339,4 +339,34 @@ class PetRelaySyncBridgeTest {
         assertEquals(PetState.IDLE, statuses[1].second.state)
         assertEquals("", statuses[1].second.detail)
     }
+
+    @Test
+    fun relayStateUpdates_wakeAutoSleepyPetImmediatelyAndResetIdleTimer() {
+        val petMachine = PetAnimationStateMachine(idleToSleepySeconds = 300f)
+        val bridge =
+            PetRelaySyncBridge<String>(
+                clientId = "pico-spatialpet",
+                sendText = { true },
+                applyRemoteState = { _, state -> petMachine.applyRemoteState(state) },
+                applyRemoteStatus = { _, status ->
+                    petMachine.applyRemoteState(status.state, detail = status.detail, tool = status.tool)
+                },
+            )
+        bridge.updateBindings(listOf(RelayPetBinding("petA", "deepseek", "dsh")))
+
+        // Auto-enter SLEEPY after 300s idle
+        assertEquals(PetState.SLEEPY, petMachine.tick(300f))
+
+        // Even an explicit remote "idle" state_update wakes the sleeping pet and restarts the 300s timer
+        bridge.onRawMessage("""{"type":"state_update","tool":"dsh","state":"idle"}""")
+        assertEquals(PetState.IDLE, petMachine.currentState)
+        assertEquals(0f, petMachine.idleElapsedSeconds, 1e-6f)
+        assertEquals(PetState.IDLE, petMachine.tick(299.9f))
+        assertEquals(PetState.SLEEPY, petMachine.tick(0.1f))
+
+        // Remote "working" wakes SLEEPY immediately
+        bridge.onRawMessage("""{"type":"state_update","tool":"dsh","state":"working","detail":"Running build"}""")
+        assertEquals(PetState.WORKING, petMachine.currentState)
+        assertEquals("Running build", petMachine.currentDetail)
+    }
 }
