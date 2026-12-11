@@ -3,6 +3,7 @@ package com.sprixel.spatialpet.ui
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
@@ -31,6 +32,7 @@ import com.pico.spatial.ui.design.icons.filled.Settings
 import com.pico.spatial.ui.design.windows.Toolbar
 import com.pico.spatial.ui.design.windows.ToolbarDefaults
 import com.sprixel.spatialpet.R
+import com.sprixel.spatialpet.pet.character.CharacterRuntimeInfo
 import com.sprixel.spatialpet.pet.network.RelayConnectionState
 import com.sprixel.spatialpet.pet.scene.PetModelLoadState
 import com.sprixel.spatialpet.pet.state.PetState
@@ -38,13 +40,12 @@ import com.sprixel.spatialpet.settings.appString
 
 /**
  * Segmented PICO SpatialUI [Toolbar] anchored beneath the Volumetric container.
- * Displays live relay connection status (indicator dot + text), current Agent [PetState] badge
- * (or load failure retry controls), and a dedicated circular Settings trigger segment.
+ * Displays the relay connection, character states, scene retry, and the Settings trigger.
  */
 @Composable
 internal fun PetFloatingControls(
-    loadState: PetModelLoadState,
-    petState: PetState,
+    characters: List<CharacterRuntimeInfo>,
+    sceneLoadState: PetModelLoadState,
     relayConnectionState: RelayConnectionState,
     relayEnabled: Boolean,
     onRetryLoad: () -> Unit,
@@ -145,16 +146,39 @@ internal fun PetFloatingControls(
 
                 VerticalDivider(modifier = Modifier.height(20.dp))
 
-                if (loadState == PetModelLoadState.FAILED) {
-                    PetLoadFailedChip()
-                    Button(
-                        onClick = onRetryLoad,
-                        size = ButtonDefaults.Small,
-                    ) {
-                        Text(text = appString(R.string.pet_action_retry))
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    if (sceneLoadState == PetModelLoadState.FAILED) {
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            StatusBadgePill(
+                                dotColor = PicoTheme.colorScheme.error,
+                                label = appString(R.string.pet_load_failed),
+                            )
+                            Button(
+                                onClick = onRetryLoad,
+                                size = ButtonDefaults.Small,
+                            ) {
+                                Text(text = appString(R.string.pet_action_retry))
+                            }
+                        }
                     }
-                } else {
-                    AgentStateChip(petState = petState)
+                    if (characters.isEmpty()) {
+                        Text(
+                            text = appString(R.string.toolbar_characters_empty),
+                            style = PicoTheme.typography.labelMedium,
+                            color = PicoTheme.colorScheme.labelSecondary,
+                        )
+                    } else {
+                        for (row in characters.chunked(3)) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                for (character in row) {
+                                    CharacterStatusChip(character)
+                                }
+                            }
+                        }
+                    }
                 }
             }
         },
@@ -204,26 +228,29 @@ internal fun RelayStatusDot(
 }
 
 @Composable
-private fun AgentStateChip(petState: PetState) {
+private fun CharacterStatusChip(character: CharacterRuntimeInfo) {
     val accentColor =
-        when (petState) {
-            PetState.THINKING, PetState.WORKING, PetState.HELD -> PicoTheme.colorScheme.interaction
-            PetState.WAITING -> PicoTheme.colorScheme.alert
-            PetState.DONE, PetState.HAPPY -> PicoTheme.colorScheme.passable
-            PetState.ERROR -> PicoTheme.colorScheme.error
-            PetState.IDLE, PetState.SLEEPY -> PicoTheme.colorScheme.labelTertiary
+        when (character.loadState) {
+            PetModelLoadState.FAILED -> PicoTheme.colorScheme.error
+            PetModelLoadState.LOADING -> PicoTheme.colorScheme.labelTertiary
+            PetModelLoadState.READY -> when (character.state) {
+                PetState.THINKING, PetState.WORKING, PetState.HELD -> PicoTheme.colorScheme.interaction
+                PetState.WAITING -> PicoTheme.colorScheme.alert
+                PetState.DONE, PetState.HAPPY -> PicoTheme.colorScheme.passable
+                PetState.ERROR -> PicoTheme.colorScheme.error
+                PetState.IDLE, PetState.SLEEPY -> PicoTheme.colorScheme.labelTertiary
+            }
+        }
+    val label =
+        when (character.loadState) {
+            PetModelLoadState.FAILED -> R.string.toolbar_character_failed
+            PetModelLoadState.LOADING -> R.string.pet_load_loading
+            PetModelLoadState.READY -> petStateLabelRes(character.state)
         }
     StatusBadgePill(
         dotColor = accentColor,
-        label = appString(petStateLabelRes(petState)),
-    )
-}
-
-@Composable
-private fun PetLoadFailedChip() {
-    StatusBadgePill(
-        dotColor = PicoTheme.colorScheme.error,
-        label = appString(R.string.pet_load_failed),
+        label = appString(label),
+        leadingContent = { CharacterAvatar(character.iconPath, character.index, 26.dp) },
     )
 }
 
@@ -231,16 +258,18 @@ private fun PetLoadFailedChip() {
 private fun StatusBadgePill(
     dotColor: Color,
     label: String,
+    leadingContent: (@Composable () -> Unit)? = null,
 ) {
     Row(
         modifier =
             Modifier
                 .clip(RoundedCornerShape(16.dp))
                 .background(PicoTheme.colorScheme.fillTertiary)
-                .padding(horizontal = 12.dp, vertical = 6.dp),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                .padding(horizontal = 6.dp, vertical = 2.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        leadingContent?.invoke()
         Box(
             modifier =
                 Modifier
@@ -250,7 +279,7 @@ private fun StatusBadgePill(
         )
         Text(
             text = label,
-            style = PicoTheme.typography.labelLarge,
+            style = PicoTheme.typography.labelMedium,
             color = PicoTheme.colorScheme.labelPrimary,
             maxLines = 1,
             softWrap = false,
