@@ -288,7 +288,7 @@ internal abstract class CharacterBase(
 
     fun reportPose(onPoseChanged: (String, CharacterPose) -> Unit) {
         val motion = motion() ?: return
-        if (!motion.isSettled) return
+        if (!motion.isPoseStable) return
         val pose = motion.position.toPose(motion.yawDegrees)
         if (hasCharacterPoseChanged(lastReportedPose, pose)) {
             lastReportedPose = pose

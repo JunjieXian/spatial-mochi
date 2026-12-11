@@ -140,7 +140,7 @@ class LocomotionSystem : System() {
         }
 
         internal fun motion(entity: Entity): CharacterMotion? = states[entity]?.let {
-            CharacterMotion(it.position, it.yawDegrees, it.isSettled, it.hasMoveTarget)
+            CharacterMotion(it.position, it.yawDegrees, it.isSettled, it.hasMoveTarget, it.isPoseStable)
         }
 
         fun beginExternalControl(entity: Entity) {
@@ -199,6 +199,7 @@ internal data class CharacterMotion(
     val yawDegrees: Float,
     val isSettled: Boolean,
     val hasMoveTarget: Boolean,
+    val isPoseStable: Boolean,
 )
 
 internal class LocomotionRuntimeState(
@@ -217,19 +218,27 @@ internal class LocomotionRuntimeState(
     private var moveTarget: SpatialVec3? = null
     private var lookAtYawDegrees: Float? = null
     private var grounded = false
+    private var stationarySeconds = 0.0
 
     val hasMoveTarget: Boolean get() = moveTarget != null
-    val isSettled: Boolean get() = grounded && !externalControlActive && !hasMoveTarget
+    val isSettled: Boolean
+        get() = grounded && !externalControlActive && !hasMoveTarget && !isYawPending(lookAtYawDegrees)
+    val isPoseStable: Boolean get() = isSettled && stationarySeconds >= POSE_SETTLE_SECONDS
 
     fun setBounds(bounds: PetVolumeBounds) {
         this.bounds = bounds
-        position = PetLocomotionMath.clampToBounds(position, bounds)
+        val clamped = PetLocomotionMath.clampToBounds(position, bounds)
+        if (position != clamped) {
+            position = clamped
+            stationarySeconds = 0.0
+        }
         if (position.y <= bounds.floorY) velocityY = 0f
     }
 
     fun beginExternalControl() {
         externalControlActive = true
         grounded = false
+        stationarySeconds = 0.0
         velocityY = 0f
         clearMoveTarget()
     }
@@ -245,7 +254,9 @@ internal class LocomotionRuntimeState(
     }
 
     fun setMoveTarget(target: SpatialVec3) {
-        if (target.isFinite()) moveTarget = target
+        if (!target.isFinite()) return
+        moveTarget = target
+        stationarySeconds = 0.0
     }
 
     fun clearMoveTarget() {
@@ -264,13 +275,25 @@ internal class LocomotionRuntimeState(
     fun resetToFloorCenter() {
         position = bounds.centerOnFloor
         velocityY = 0f
+        stationarySeconds = 0.0
         clearMoveTarget()
     }
 
     fun step(rawDt: Float, moveSpeed: Float, gravity: Float, gravityEnabled: Boolean) {
         if (!rawDt.isFinite() || rawDt <= 0f || externalControlActive) return
         val dt = min(rawDt, 0.05f)
+        val wasSettled = isSettled
+        val previousPosition = position
+        val previousYaw = yawDegrees
+        advancePose(dt, moveSpeed, gravity, gravityEnabled)
+        stationarySeconds = if (wasSettled && isSettled && position == previousPosition && yawDegrees == previousYaw) {
+            min(stationarySeconds + dt, POSE_SETTLE_SECONDS)
+        } else {
+            0.0
+        }
+    }
 
+    private fun advancePose(dt: Float, moveSpeed: Float, gravity: Float, gravityEnabled: Boolean) {
         if (gravityEnabled && gravity.isFinite() && gravity > 0f) {
             val hitY = surfaceQuery.findSupportSurfaceY(position, bounds.floorY)
             val supportY = max(hitY ?: bounds.floorY, bounds.floorY)
@@ -320,9 +343,14 @@ internal class LocomotionRuntimeState(
     }
 
     private fun turnToward(targetDegrees: Float?, dt: Float) {
-        if (targetDegrees == null ||
-            abs(PetLocomotionMath.shortestAngleDeltaDegrees(yawDegrees, targetDegrees)) <= 2f
-        ) return
+        if (targetDegrees == null || !isYawPending(targetDegrees)) return
         yawDegrees = PetLocomotionMath.stepYawDamped(yawDegrees, targetDegrees, 7f, 180f, dt)
+    }
+
+    private fun isYawPending(targetDegrees: Float?): Boolean =
+        targetDegrees != null && abs(PetLocomotionMath.shortestAngleDeltaDegrees(yawDegrees, targetDegrees)) > 2f
+
+    private companion object {
+        const val POSE_SETTLE_SECONDS = 0.5
     }
 }

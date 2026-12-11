@@ -95,5 +95,5 @@ internal fun hasCharacterPoseChanged(previous: CharacterPose?, current: Characte
     if (previous == null || !previous.isFinite()) return true
     val distance = hypot(hypot(current.x - previous.x, current.y - previous.y), current.z - previous.z)
     val yawDelta = PetLocomotionMath.shortestAngleDeltaDegrees(previous.yawDegrees, current.yawDegrees)
-    return distance > 0.001f || abs(yawDelta) >= 2f
+    return distance > 0.001f || abs(yawDelta) > 1f
 }

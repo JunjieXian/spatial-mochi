@@ -62,7 +62,9 @@ class CharacterPlacementTest {
         assertTrue(hasCharacterPoseChanged(null, previous))
         assertFalse(hasCharacterPoseChanged(previous, previous.copy(x = 0.001f, yawDegrees = -179.8f)))
         assertTrue(hasCharacterPoseChanged(previous, previous.copy(x = 0.0007f, z = 0.0008f)))
-        assertTrue(hasCharacterPoseChanged(previous, previous.copy(yawDegrees = -177f)))
+        assertTrue(hasCharacterPoseChanged(previous, previous.copy(yawDegrees = -179f)))
+        val facingZero = previous.copy(yawDegrees = 0f)
+        assertFalse(hasCharacterPoseChanged(facingZero, facingZero.copy(yawDegrees = 1f)))
         assertFalse(hasCharacterPoseChanged(previous, previous.copy(y = Float.NaN)))
     }
 
@@ -84,4 +86,59 @@ class CharacterPlacementTest {
         repeat(15) { motion.step(0.05f, 0.24f, 4.2f, gravityEnabled = true) }
         assertTrue(motion.isSettled)
     }
+
+    @Test
+    fun poseBecomesStableHalfASecondAfterYawConverges() {
+        val motion = LocomotionRuntimeState(bounds, initialYawDegrees = 170f)
+        repeat(12) { motion.stepFrame() }
+        assertTrue(motion.isPoseStable)
+
+        val target = Math.toRadians(-90.0).toFloat()
+        motion.setLookAtYaw(target)
+        assertFalse(motion.isSettled)
+        repeat(40) {
+            if (motion.isSettled) return@repeat
+            motion.stepFrame()
+            assertFalse(motion.isPoseStable)
+        }
+        assertTrue(motion.isSettled)
+        val settledYaw = motion.yawDegrees
+        assertEquals(-90f, settledYaw, 2f)
+        repeat(9) {
+            motion.setLookAtYaw(target)
+            motion.stepFrame()
+            assertFalse(motion.isPoseStable)
+        }
+        motion.stepFrame()
+        assertTrue(motion.isPoseStable)
+        assertEquals(settledYaw, motion.yawDegrees, 0f)
+    }
+
+    @Test
+    fun grabAndDropRestartTheStationaryConfirmationWindow() {
+        val motion = LocomotionRuntimeState(bounds)
+        repeat(10) { motion.stepFrame() }
+        assertFalse(motion.isPoseStable)
+
+        motion.beginExternalControl()
+        motion.applyExternalDelta(SpatialVec3(x = 0.1f, y = 0.1f))
+        repeat(12) { motion.stepFrame() }
+        assertFalse(motion.isPoseStable)
+
+        motion.endExternalControl()
+        repeat(20) {
+            if (motion.isSettled) return@repeat
+            motion.stepFrame()
+            assertFalse(motion.isPoseStable)
+        }
+        assertTrue(motion.isSettled)
+        repeat(9) {
+            motion.stepFrame()
+            assertFalse(motion.isPoseStable)
+        }
+        motion.stepFrame()
+        assertTrue(motion.isPoseStable)
+    }
+
+    private fun LocomotionRuntimeState.stepFrame() = step(0.05f, 0.24f, 4.2f, gravityEnabled = true)
 }
