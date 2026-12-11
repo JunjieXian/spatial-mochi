@@ -2,6 +2,7 @@ package com.sprixel.spatialpet.content
 
 import android.os.Handler
 import android.os.Looper
+import android.util.Log
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
@@ -34,6 +35,7 @@ import com.pico.spatial.ui.platform.LocalSpatialContainerStateManager
 import com.pico.spatial.ui.platform.LocalVolumeViewPointManager
 import com.pico.spatial.ui.platform.ViewPoint
 import com.pico.spatial.ui.platform.VolumeViewPointListener
+import com.sprixel.spatialpet.pet.character.CharacterRegistry
 import com.sprixel.spatialpet.pet.components.AgentStateComponent
 import com.sprixel.spatialpet.pet.components.InteractionComponent
 import com.sprixel.spatialpet.pet.components.LocomotionComponent
@@ -47,7 +49,9 @@ import com.sprixel.spatialpet.pet.scene.PetModelLoadState
 import com.sprixel.spatialpet.pet.scene.PetSceneGlue
 import com.sprixel.spatialpet.pet.scene.VolumeLayoutSnapshot
 import com.sprixel.spatialpet.pet.state.AgentStateSystem
+import com.sprixel.spatialpet.pet.state.PetState
 import com.sprixel.spatialpet.settings.AppSettingsRepository
+import com.sprixel.spatialpet.settings.CharacterSlot
 import com.sprixel.spatialpet.settings.ProvideAppLocale
 import com.sprixel.spatialpet.settings.SharedPreferencesKeyValueStore
 import com.sprixel.spatialpet.ui.PetFloatingControls
@@ -72,7 +76,9 @@ fun HomePage() {
     val containerStateManager = LocalSpatialContainerStateManager.current
     val containerFocused = containerStateManager.isFocused.value
 
-    val availablePets = remember(context) { PetProfileCatalog.loadFromAssets(context.assets) }
+    val availablePets = remember(context) {
+        PetProfileCatalog.loadFromAssets(context.assets).filter { CharacterRegistry.supports(it.profile.id) }
+    }
     val defaultRelayConfig = remember(context) { RelayConfig.loadFromAssets(context.assets) }
     val settingsRepository =
         remember(context, availablePets, defaultRelayConfig) {
@@ -93,13 +99,13 @@ fun HomePage() {
                     context = context,
                     scope = coroutineScope,
                     compositionContext = compositionContext,
-                    initialPetConfigPath = initial.selectedPetConfigPath,
-                    initialHarnessTool = initial.selectedHarnessTool,
                     initialRelayConfig =
                         defaultRelayConfig.copy(
                             serverUrl = initial.relayServerUrl,
                             enabled = initial.relayEnabled,
                         ),
+                    // TODO(integration): Connect settingsRepository::updateCharacterPose.
+                    onCharacterPoseChanged = { id, pose -> Log.d("SpatialPetHome", "Settled $id at $pose") },
                 )
             }
         val lanDiscovery = remember { RelayLanDiscovery() }
@@ -188,8 +194,27 @@ fun HomePage() {
         LaunchedEffect(showSettings) {
             toolbarFocusController.onSettingsOpenChanged(showSettings)
         }
-        LaunchedEffect(scene.loadState) {
-            toolbarFocusController.onLoadFailedChanged(scene.loadState == PetModelLoadState.FAILED)
+        // TODO(integration): Observe settings.characters directly after merging the settings work.
+        LaunchedEffect(scene, settings.selectedPetConfigPath, settings.selectedHarnessTool) {
+            scene.syncCharacters(
+                listOf(
+                    CharacterSlot(
+                        instanceId = "deepseek-00000000",
+                        configPath = settings.selectedPetConfigPath,
+                        harnessTool = settings.selectedHarnessTool,
+                    ),
+                ),
+            )
+        }
+        // TODO(integration): Feed the plural runtime list to both UI surfaces.
+        val activeCharacter = scene.characters.firstOrNull()
+        val activeLoadState = if (scene.loadState == PetModelLoadState.READY) {
+            activeCharacter?.loadState ?: scene.loadState
+        } else {
+            scene.loadState
+        }
+        LaunchedEffect(activeLoadState) {
+            toolbarFocusController.onLoadFailedChanged(activeLoadState == PetModelLoadState.FAILED)
         }
 
         val relayConnectionState by scene.relayConnectionState.collectAsState()
@@ -257,8 +282,8 @@ fun HomePage() {
 
             if (isToolbarVisible) {
                 PetFloatingControls(
-                    loadState = scene.loadState,
-                    petState = scene.currentPetState,
+                    loadState = activeLoadState,
+                    petState = activeCharacter?.state ?: PetState.IDLE,
                     relayConnectionState = relayConnectionState,
                     relayEnabled = settings.relayEnabled,
                     onRetryLoad = scene::retryLoad,
@@ -269,17 +294,13 @@ fun HomePage() {
             }
 
             if (showSettings) {
-                val activePetPath =
-                    scene.selectedPetConfigPath.ifBlank { settings.selectedPetConfigPath }
-                val activeHarnessTool =
-                    scene.selectedHarnessTool.ifBlank { settings.selectedHarnessTool }
                 SettingsSheet(
                     availablePets = availablePets,
-                    selectedPetConfigPath = activePetPath,
-                    selectedHarnessTool = activeHarnessTool,
+                    selectedPetConfigPath = settings.selectedPetConfigPath,
+                    selectedHarnessTool = activeCharacter?.harnessTool ?: settings.selectedHarnessTool,
                     petHarnessTools = settings.petHarnessTools,
-                    petLoadState = scene.loadState,
-                    isSwitchingPet = scene.isSwitchingPet,
+                    petLoadState = activeLoadState,
+                    isSwitchingPet = false,
                     relayEnabled = settings.relayEnabled,
                     relayServerUrl = relayServerUrl,
                     relayConnectionState = relayConnectionState,
@@ -288,19 +309,8 @@ fun HomePage() {
                     hasScannedLan = hasScannedLan,
                     discoveredServers = discoveredServers,
                     currentLanguage = settings.language,
-                    onSelectPet = { configPath ->
-                        settingsRepository.selectPet(configPath)
-                        val updated = settingsRepository.settings.value
-                        scene.selectPet(updated.selectedPetConfigPath, updated.selectedHarnessTool)
-                    },
-                    onSelectHarnessTool = { configPath, toolId ->
-                        settingsRepository.selectHarnessToolForPet(configPath, toolId)
-                        val updated = settingsRepository.settings.value
-                        val activePath = scene.selectedPetConfigPath.ifBlank { updated.selectedPetConfigPath }
-                        if (configPath.equals(activePath, ignoreCase = true)) {
-                            scene.selectHarnessTool(updated.selectedHarnessTool)
-                        }
-                    },
+                    onSelectPet = settingsRepository::selectPet,
+                    onSelectHarnessTool = settingsRepository::selectHarnessToolForPet,
                     onRetryLoadPet = scene::retryLoad,
                     onToggleRelayEnabled = { enabled ->
                         settingsRepository.setRelayEnabled(enabled)

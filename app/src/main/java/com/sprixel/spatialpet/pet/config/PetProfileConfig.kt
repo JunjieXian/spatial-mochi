@@ -1,6 +1,5 @@
 package com.sprixel.spatialpet.pet.config
 
-import android.content.res.AssetManager
 import com.sprixel.spatialpet.pet.state.PetState
 import org.json.JSONObject
 
@@ -13,10 +12,11 @@ data class PetProfileConfig(
     val glbPath: String,
     val targetHeightMeters: Float = DEFAULT_TARGET_HEIGHT_METERS,
     val defaultAnimation: String,
-    val animations: Map<PetState, String> = emptyMap(),
+    val commonAnimations: Map<PetState, String> = emptyMap(),
     val defaultHarnessTool: String = "",
     /** Asset path (relative to `assets/`) of the avatar PNG used to tell characters apart in UI. */
     val iconPath: String = "",
+    val customConfig: JSONObject? = null,
 ) {
     init {
         require(id.isNotBlank()) { "Pet profile 'id' must not be blank." }
@@ -28,6 +28,7 @@ data class PetProfileConfig(
         require(defaultAnimation.isNotBlank()) {
             "Pet profile 'defaultAnimation' must not be blank."
         }
+        require(commonAnimations.keys.all { it in COMMON_ANIMATION_STATES })
     }
 
     /**
@@ -47,12 +48,13 @@ data class PetProfileConfig(
      * the state entry is missing or blank.
      */
     fun resolveAnimationClip(state: PetState): String {
-        val clip = animations[state]?.trim()
+        val clip = commonAnimations[state]?.trim()
         return if (clip.isNullOrEmpty()) defaultAnimation else clip
     }
 
     companion object {
         const val DEFAULT_TARGET_HEIGHT_METERS: Float = 0.10f
+        internal val COMMON_ANIMATION_STATES = PetState.HARNESS_STATES + PetState.HELD
         private const val ASSET_URI_PREFIX: String = "asset://"
     }
 }
@@ -62,7 +64,7 @@ data class PetProfileConfig(
  */
 object PetProfileConfigParser {
     /**
-     * Parses a [PetProfileConfig] from raw JSON text without requiring an Android [AssetManager].
+     * Parses the shared profile fields and preserves the character-specific JSON object.
      */
     fun parse(jsonText: String): PetProfileConfig {
         val root = JSONObject(jsonText)
@@ -90,20 +92,15 @@ object PetProfileConfigParser {
                 ""
             }
 
-        val animationsMap = mutableMapOf<PetState, String>()
-        val animationsObj = root.optJSONObject("animations")
-        if (animationsObj != null) {
-            val keys = animationsObj.keys()
+        val commonAnimations = mutableMapOf<PetState, String>()
+        val commonAnimationsJson = root.optJSONObject("commonAnimations")
+        if (commonAnimationsJson != null) {
+            val keys = commonAnimationsJson.keys()
             while (keys.hasNext()) {
                 val rawKey = keys.next()
                 val state = PetState.fromString(rawKey) ?: continue
-                val clipName =
-                    if (animationsObj.isNull(rawKey)) {
-                        ""
-                    } else {
-                        animationsObj.optString(rawKey, "").trim()
-                    }
-                animationsMap[state] = clipName
+                if (state !in PetProfileConfig.COMMON_ANIMATION_STATES) continue
+                commonAnimations[state] = (commonAnimationsJson.opt(rawKey) as? String).orEmpty().trim()
             }
         }
 
@@ -113,22 +110,11 @@ object PetProfileConfigParser {
             glbPath = glbPath,
             targetHeightMeters = targetHeightMeters,
             defaultAnimation = defaultAnimation,
-            animations = animationsMap,
+            commonAnimations = commonAnimations,
             defaultHarnessTool = defaultHarnessTool,
             iconPath = iconPath,
+            customConfig = root.optJSONObject("customConfig"),
         )
-    }
-
-    /**
-     * Loads and parses a [PetProfileConfig] JSON file from Android [assets].
-     */
-    fun loadFromAssets(assets: AssetManager, configPath: String): PetProfileConfig {
-        val normalizedPath = configPath.trim().removePrefix("asset://").removePrefix("/")
-        val jsonText =
-            assets.open(normalizedPath).bufferedReader(Charsets.UTF_8).use { reader ->
-                reader.readText()
-            }
-        return parse(jsonText)
     }
 
     private fun JSONObject.requireNonBlankString(key: String): String {

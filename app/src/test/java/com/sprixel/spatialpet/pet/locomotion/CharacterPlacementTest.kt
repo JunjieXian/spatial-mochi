@@ -1,0 +1,87 @@
+package com.sprixel.spatialpet.pet.locomotion
+
+import com.sprixel.spatialpet.settings.CharacterPose
+import kotlin.random.Random
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class CharacterPlacementTest {
+    private val bounds = PetVolumeBounds(-0.4f, 0.4f, 0f, 0.15f, -0.4f, 0.4f, 0f)
+
+    @Test
+    fun savedPoseKeepsHeadingAndClampsEachAxis() {
+        val saved = CharacterPose(2f, -0.1f, -0.52f, 75f)
+        val anchor = CharacterPose(0.03f, 0.12f, 0.05f, 0f)
+        val occupied = listOf(CharacterFootprint(SpatialVec3(0.4f, 0f, -0.4f), 0.08f))
+        val pose = chooseCharacterSpawnPose(saved, anchor, bounds, 0.08f, occupied, Random(0))
+        assertEquals(CharacterPose(0.4f, 0f, -0.4f, 75f), pose)
+    }
+
+    @Test
+    fun randomSpawnStaysAtDropHeightAndAvoidsExistingCharacters() {
+        val anchor = CharacterPose(0f, 0.1f, 0f, -35f)
+        val occupied = listOf(CharacterFootprint(SpatialVec3.ZERO, 0.08f))
+        repeat(20) { seed ->
+            val pose = chooseCharacterSpawnPose(null, anchor, bounds, 0.08f, occupied, Random(seed))
+            assertEquals(anchor.y, pose.y, 0f)
+            assertEquals(anchor.yawDegrees, pose.yawDegrees, 0f)
+            assertTrue(pose.x in bounds.minX..bounds.maxX && pose.z in bounds.minZ..bounds.maxZ)
+            assertFalse(CharacterFootprint(SpatialVec3(pose.x, pose.y, pose.z), 0.08f).overlaps(occupied.single()))
+        }
+    }
+
+    @Test
+    fun avoidancePicksTheNearestClearEdgeInsideBounds() {
+        val origin = SpatialVec3(0.31f, 0.03f, 0f)
+        val character = CharacterFootprint(origin, 0.05f)
+        val blockers = listOf(
+            CharacterFootprint(SpatialVec3(0.28f, 0f, 0f), 0.05f),
+            CharacterFootprint(SpatialVec3(0.38f, 0f, 0f), 0.05f),
+        )
+        val target = requireNotNull(findCharacterAvoidanceTarget(character, blockers, bounds))
+        assertEquals(origin.x, target.x, 0f)
+        assertEquals(origin.y, target.y, 0f)
+        assertEquals(0.102f, kotlin.math.abs(target.z), 1e-6f)
+        assertTrue(blockers.none { CharacterFootprint(target, 0.05f).overlaps(it) })
+        assertNull(findCharacterAvoidanceTarget(CharacterFootprint(target, 0.05f), blockers, bounds))
+    }
+
+    @Test
+    fun avoidanceLeavesAnImpossibleOverlapInPlace() {
+        val narrow = bounds.copy(minX = 0f, maxX = 0f, minZ = 0f, maxZ = 0f)
+        val footprint = CharacterFootprint(SpatialVec3.ZERO, 0.1f)
+        assertNull(findCharacterAvoidanceTarget(footprint, listOf(footprint), narrow))
+    }
+
+    @Test
+    fun poseReportingChecksEuclideanDistanceAndShortestYawArc() {
+        val previous = CharacterPose(0f, 0f, 0f, 179.8f)
+        assertTrue(hasCharacterPoseChanged(null, previous))
+        assertFalse(hasCharacterPoseChanged(previous, previous.copy(x = 0.001f, yawDegrees = -179.8f)))
+        assertTrue(hasCharacterPoseChanged(previous, previous.copy(x = 0.0007f, z = 0.0008f)))
+        assertTrue(hasCharacterPoseChanged(previous, previous.copy(yawDegrees = -177f)))
+        assertFalse(hasCharacterPoseChanged(previous, previous.copy(y = Float.NaN)))
+    }
+
+    @Test
+    fun characterBecomesSettledOnlyWhenReleasedAndDoneWalking() {
+        val motion = LocomotionRuntimeState(bounds, SpatialVec3(0f, 0.1f, 0f))
+        repeat(15) { motion.step(0.05f, 0.24f, 4.2f, gravityEnabled = true) }
+        assertTrue(motion.isSettled)
+        motion.setMoveTarget(SpatialVec3(x = 0.05f))
+        assertFalse(motion.isSettled)
+        motion.beginExternalControl()
+        motion.applyExternalDelta(SpatialVec3(y = 0.1f))
+        motion.step(0.05f, 0.24f, 4.2f, gravityEnabled = true)
+        assertFalse(motion.isSettled)
+        assertFalse(motion.hasMoveTarget)
+        motion.endExternalControl()
+        motion.step(0.05f, 0.24f, 4.2f, gravityEnabled = true)
+        assertFalse(motion.isSettled)
+        repeat(15) { motion.step(0.05f, 0.24f, 4.2f, gravityEnabled = true) }
+        assertTrue(motion.isSettled)
+    }
+}

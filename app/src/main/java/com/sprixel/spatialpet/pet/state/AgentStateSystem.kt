@@ -1,6 +1,5 @@
 package com.sprixel.spatialpet.pet.state
 
-import android.content.res.AssetManager
 import android.util.Log
 import androidx.annotation.MainThread
 import com.pico.spatial.core.ecs.Entity
@@ -16,8 +15,6 @@ import com.pico.spatial.core.math.EulerAngles
 import com.pico.spatial.core.math.Vector3
 import com.sprixel.spatialpet.pet.components.AgentStateComponent
 import com.sprixel.spatialpet.pet.config.PetProfileConfig
-import com.sprixel.spatialpet.pet.config.PetProfileConfigParser
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -35,15 +32,6 @@ data class PetVisualStatus(
 )
 
 /**
- * Result returned by [AgentStateSystem.loadPet] for downstream collider/bounds wiring.
- */
-data class LoadedPetVisual(
-    val normalizedHalfExtents: Vector3,
-    val petId: String = "",
-    val defaultHarnessTool: String = "",
-)
-
-/**
  * Pure Kotlin state machine and NLA animation clip selector for [AgentStateSystem].
  *
  * Transient states ([PetState.isTransient], driven by [PetState.defaultDurationSeconds])
@@ -54,10 +42,10 @@ data class LoadedPetVisual(
  */
 class PetAnimationStateMachine(
     initialState: PetState = PetState.IDLE,
-    private val idleToSleepySeconds: Float = DEFAULT_IDLE_TO_SLEEPY_SECONDS,
+    private val idleToSleepySeconds: Float? = null,
 ) {
     init {
-        require(idleToSleepySeconds.isFinite() && idleToSleepySeconds > 0f) {
+        require(idleToSleepySeconds == null || (idleToSleepySeconds.isFinite() && idleToSleepySeconds > 0f)) {
             "idleToSleepySeconds must be finite and positive: $idleToSleepySeconds"
         }
     }
@@ -219,6 +207,15 @@ class PetAnimationStateMachine(
         )
     }
 
+    /** Resets the previous tool's state and timers while preserving a physical grab. */
+    fun resetHarnessState() {
+        idleElapsedSeconds = 0f
+        remoteBaseState = PetState.IDLE
+        remoteBaseDetail = ""
+        remoteBaseTool = ""
+        if (!locallyHeld) applyActiveState(PetState.IDLE, null, false, false, "", "")
+    }
+
     private fun wakeUpSleepyBaseIfNeeded() {
         if (remoteBaseState == PetState.SLEEPY) {
             remoteBaseState = PetState.IDLE
@@ -287,7 +284,7 @@ class PetAnimationStateMachine(
             }
             return currentState
         }
-        if (currentState == PetState.IDLE && !locallyHeld) {
+        if (idleToSleepySeconds != null && currentState == PetState.IDLE && !locallyHeld) {
             idleElapsedSeconds += dtSeconds
             if (idleElapsedSeconds >= idleToSleepySeconds) {
                 idleElapsedSeconds = 0f
@@ -317,10 +314,11 @@ class PetAnimationStateMachine(
         config: PetProfileConfig,
         availableClips: Set<String>,
         state: PetState = currentState,
+        resolveClip: (PetState) -> String = config::resolveAnimationClip,
     ): String? {
         if (availableClips.isEmpty()) return null
 
-        val configuredClip = config.resolveAnimationClip(state)
+        val configuredClip = resolveClip(state)
         findMatchingClip(availableClips, configuredClip)?.let { return it }
 
         findMatchingClip(availableClips, config.defaultAnimation)?.let { return it }
@@ -329,8 +327,6 @@ class PetAnimationStateMachine(
     }
 
     companion object {
-        const val DEFAULT_IDLE_TO_SLEEPY_SECONDS: Float = 300f
-
         private fun findMatchingClip(
             availableClips: Set<String>,
             targetName: String,
@@ -646,9 +642,7 @@ internal suspend fun <E> loadEntityWithRollbackSafety(
 }
 
 /**
- * Independent ECS [System] that loads config-driven GLB pet visuals from [AgentStateComponent],
- * drives timed state transitions in [update], and dispatches NLA skeletal animations with
- * default-clip fallback and anti-twitch clip deduplication.
+ * Drives timers and skeletal animation playback for character-owned state machines.
  */
 class AgentStateSystem : System() {
     private val agentQueryCondition =
@@ -674,32 +668,25 @@ class AgentStateSystem : System() {
     }
 
     /**
-     * Loads the GLB declared by [entity]'s [AgentStateComponent], normalizes it to
+     * Loads the character profile's GLB, normalizes it to
      * `config.targetHeightMeters` with floor grounding at `y = 0` facing `+Z`, collects all NLA
-     * clips, and starts playback for `initialState`.
+     * clips, and starts playback for the current state.
      */
     @MainThread
-    suspend fun loadPet(
+    internal suspend fun loadPet(
         entity: Entity,
-        assets: AssetManager,
-        onStateChanged: () -> Unit = {},
-    ): LoadedPetVisual {
+        config: PetProfileConfig,
+        stateMachine: PetAnimationStateMachine,
+        resolveClip: (PetState) -> String,
+        onStateChanged: () -> Unit,
+    ): Vector3 {
         val entityId = entity.id
         check(entityId !in records) { "Entity $entityId already owns a pet visual." }
-        val stateComponent =
-            entity.components[AgentStateComponent::class.java]
-                ?: throw IllegalStateException("Entity $entityId is missing AgentStateComponent.")
-        val configPath = stateComponent.configPath
-        val initialState = PetState.fromStringOrDefault(stateComponent.initialState, PetState.IDLE)
-
-        val config =
-            withContext(Dispatchers.IO) {
-                PetProfileConfigParser.loadFromAssets(assets, configPath)
-            }
 
         var visualRoot: Entity? = null
         var playbackTracker: ClipPlaybackTracker<AnimationPlaybackController>? = null
 
+        var registeredRecord: PetVisualRecord? = null
         try {
             val loadedModel =
                 loadEntityWithRollbackSafety(
@@ -748,149 +735,34 @@ class AgentStateSystem : System() {
                 )
             playbackTracker = tracker
 
-            val stateMachine = PetAnimationStateMachine(initialState = initialState)
             val record =
                 PetVisualRecord(
                     config = config,
                     visualRoot = loadedModel,
                     stateMachine = stateMachine,
+                    resolveClip = resolveClip,
                     availableClips = availableClips,
                     playbackTracker = tracker,
                     onStateChanged = onStateChanged,
                 )
 
             records[entityId] = record
+            registeredRecord = record
             syncAnimationPlayback(record)
 
-            return LoadedPetVisual(
-                normalizedHalfExtents =
-                    Vector3(
-                        normalization.halfWidth,
-                        normalization.halfHeight,
-                        normalization.halfDepth,
-                    ),
-                petId = config.id,
-                defaultHarnessTool = config.defaultHarnessTool,
-            )
+            return Vector3(normalization.halfWidth, normalization.halfHeight, normalization.halfDepth)
         } catch (t: Throwable) {
-            records.remove(entityId)
+            registeredRecord?.let { records.remove(entityId, it) }
             runCatching { playbackTracker?.stopAll() }
             runCatching { visualRoot?.destroy(true) }
             throw t
         }
     }
 
-    /**
-     * Returns the current [PetState] for [entity], falling back to its [AgentStateComponent]
-     * `initialState` or [PetState.IDLE] if no visual is currently loaded.
-     */
     @MainThread
-    fun getState(entity: Entity): PetState {
-        val active = records[entity.id]
-        if (active != null) {
-            return active.stateMachine.currentState
-        }
-        val rawInitial = entity.components[AgentStateComponent::class.java]?.initialState
-        return PetState.fromStringOrDefault(rawInitial, PetState.IDLE)
+    internal fun refreshPlayback(entity: Entity) {
+        records[entity.id]?.let(::syncAnimationPlayback)
     }
-
-    /**
-     * Returns the current [PetVisualStatus] (state + optional remote detail/tool) for [entity],
-     * falling back to its [AgentStateComponent] `initialState` if no visual is currently loaded.
-     */
-    @MainThread
-    fun getVisualStatus(entity: Entity): PetVisualStatus {
-        val active = records[entity.id]
-        if (active != null) {
-            return active.stateMachine.visualStatus
-        }
-        val rawInitial = entity.components[AgentStateComponent::class.java]?.initialState
-        return PetVisualStatus(state = PetState.fromStringOrDefault(rawInitial, PetState.IDLE))
-    }
-
-    /**
-     * Begins a local physical hold on [entity], taking highest priority until [releaseHold].
-     */
-    @MainThread
-    fun beginHold(entity: Entity) {
-        val record = records[entity.id]
-        if (record == null) {
-            Log.w(TAG, "Ignoring beginHold for unloaded entity ${entity.id}.")
-            return
-        }
-        val previousStatus = record.stateMachine.visualStatus
-        record.stateMachine.beginHold()
-        syncAnimationPlayback(record)
-        if (record.stateMachine.visualStatus != previousStatus) record.onStateChanged()
-    }
-
-    /**
-     * Requests a discrete local transition to [state] for [entity] and updates its skeletal
-     * animation only if the resolved clip name differs from the currently playing clip.
-     */
-    @MainThread
-    fun requestState(
-        entity: Entity,
-        state: PetState,
-    ) {
-        val record = records[entity.id]
-        if (record == null) {
-            Log.w(TAG, "Ignoring requestState($state) for unloaded entity ${entity.id}.")
-            return
-        }
-        val previousStatus = record.stateMachine.visualStatus
-        record.stateMachine.transitionTo(state)
-        syncAnimationPlayback(record)
-        if (record.stateMachine.visualStatus != previousStatus) record.onStateChanged()
-    }
-
-    /**
-     * Applies a remote state update to [entity], deferring visual changes during local interaction.
-     */
-    @MainThread
-    fun applyRemoteState(
-        entity: Entity,
-        state: PetState,
-        detail: String = "",
-        tool: String = "",
-    ) {
-        val record = records[entity.id]
-        if (record == null) {
-            Log.w(
-                TAG,
-                "Ignoring applyRemoteState($state) for unloaded entity ${entity.id}.",
-            )
-            return
-        }
-        val previousStatus = record.stateMachine.visualStatus
-        record.stateMachine.applyRemoteState(state, detail = detail, tool = tool)
-        syncAnimationPlayback(record)
-        if (record.stateMachine.visualStatus != previousStatus) record.onStateChanged()
-    }
-
-    /**
-     * Releases an active local [beginHold] grab for [entity], restoring its latest remote base
-     * state.
-     */
-    @MainThread
-    fun releaseHold(entity: Entity) {
-        val record = records[entity.id]
-        if (record == null) {
-            Log.w(TAG, "Ignoring releaseHold for unloaded entity ${entity.id}.")
-            return
-        }
-        val previousStatus = record.stateMachine.visualStatus
-        record.stateMachine.releaseHold()
-        syncAnimationPlayback(record)
-        if (record.stateMachine.visualStatus != previousStatus) record.onStateChanged()
-    }
-
-    /**
-     * Returns the current remote base state recorded for [entity], defaulting to [PetState.IDLE].
-     */
-    @MainThread
-    fun getRemoteBaseState(entity: Entity): PetState =
-        records[entity.id]?.stateMachine?.remoteBaseState ?: PetState.IDLE
 
     /**
      * Stops active animation controllers and destroys the loaded visual subtree for [entity].
@@ -910,6 +782,7 @@ class AgentStateSystem : System() {
         val config: PetProfileConfig,
         val visualRoot: Entity,
         val stateMachine: PetAnimationStateMachine,
+        val resolveClip: (PetState) -> String,
         val availableClips: Set<String>,
         val playbackTracker: ClipPlaybackTracker<AnimationPlaybackController>,
         val onStateChanged: () -> Unit,
@@ -924,6 +797,7 @@ class AgentStateSystem : System() {
                 config = record.config,
                 availableClips = record.availableClips,
                 state = state,
+                resolveClip = record.resolveClip,
             )
         if (targetClip == null) {
             Log.w(
