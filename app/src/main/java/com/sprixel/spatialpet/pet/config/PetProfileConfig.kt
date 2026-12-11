@@ -15,6 +15,8 @@ data class PetProfileConfig(
     val defaultAnimation: String,
     val animations: Map<PetState, String> = emptyMap(),
     val defaultHarnessTool: String = "",
+    /** Asset path (relative to `assets/`) of the avatar PNG used to tell characters apart in UI. */
+    val iconPath: String = "",
 ) {
     init {
         require(id.isNotBlank()) { "Pet profile 'id' must not be blank." }
@@ -81,6 +83,13 @@ object PetProfileConfigParser {
                 ""
             }
 
+        val iconPath =
+            if (root.has("icon") && !root.isNull("icon")) {
+                root.optString("icon", "").trim().removePrefix("asset://").removePrefix("/")
+            } else {
+                ""
+            }
+
         val animationsMap = mutableMapOf<PetState, String>()
         val animationsObj = root.optJSONObject("animations")
         if (animationsObj != null) {
@@ -106,6 +115,7 @@ object PetProfileConfigParser {
             defaultAnimation = defaultAnimation,
             animations = animationsMap,
             defaultHarnessTool = defaultHarnessTool,
+            iconPath = iconPath,
         )
     }
 

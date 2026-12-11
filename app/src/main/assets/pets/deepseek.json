@@ -5,6 +5,7 @@
   "targetHeightMeters": 0.1,
   "defaultAnimation": "Idle",
   "defaultHarnessTool": "dsh",
+  "icon": "icons/deepseek_avatar.png",
   "animations": {
     "idle": "Idle",
     "thinking": "Thinking",
