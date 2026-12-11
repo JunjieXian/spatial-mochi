@@ -296,6 +296,7 @@ fun HomePage() {
                     },
                     onRemoveCharacter = settingsRepository::removeCharacter,
                     onSetCharacterHarness = settingsRepository::setCharacterHarnessTool,
+                    onRetryLoad = scene::retryLoad,
                     onToggleRelayEnabled = { enabled ->
                         settingsRepository.setRelayEnabled(enabled)
                         scene.updateRelaySettings(settings.relayServerUrl, enabled)

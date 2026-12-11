@@ -147,15 +147,17 @@ internal fun PetFloatingControls(
                 VerticalDivider(modifier = Modifier.height(20.dp))
 
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    if (sceneLoadState == PetModelLoadState.FAILED) {
+                    if (shouldShowLoadRetry(sceneLoadState, characters)) {
                         Row(
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            StatusBadgePill(
-                                dotColor = PicoTheme.colorScheme.error,
-                                label = appString(R.string.pet_load_failed),
-                            )
+                            if (sceneLoadState == PetModelLoadState.FAILED) {
+                                StatusBadgePill(
+                                    dotColor = PicoTheme.colorScheme.error,
+                                    label = appString(R.string.pet_load_failed),
+                                )
+                            }
                             Button(
                                 onClick = onRetryLoad,
                                 size = ButtonDefaults.Small,
@@ -184,6 +186,12 @@ internal fun PetFloatingControls(
         },
     )
 }
+
+internal fun shouldShowLoadRetry(
+    sceneLoadState: PetModelLoadState,
+    characters: List<CharacterRuntimeInfo>,
+): Boolean =
+    sceneLoadState == PetModelLoadState.FAILED || characters.any { it.loadState == PetModelLoadState.FAILED }
 
 @Composable
 internal fun RelayStatusDot(

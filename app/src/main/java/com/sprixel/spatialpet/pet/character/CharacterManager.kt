@@ -12,6 +12,7 @@ import com.sprixel.spatialpet.pet.locomotion.CharacterFootprint
 import com.sprixel.spatialpet.pet.locomotion.findCharacterAvoidanceTarget
 import com.sprixel.spatialpet.pet.network.RelayPetBinding
 import com.sprixel.spatialpet.pet.network.resolveBoundTool
+import com.sprixel.spatialpet.pet.scene.PetModelLoadState
 import com.sprixel.spatialpet.pet.scene.VolumeRegionMeters
 import com.sprixel.spatialpet.settings.CharacterPose
 import com.sprixel.spatialpet.settings.CharacterSlot
@@ -55,16 +56,26 @@ internal class CharacterManager(
         sync(activeSlots.filterNot { it.instanceId == instanceId })
     }
 
-    fun sync(slots: List<CharacterSlot>) {
+    fun retryFailedCharacters(slots: List<CharacterSlot>) {
+        val failedIds = ordered.filter { it.loadState == PetModelLoadState.FAILED }
+            .mapTo(mutableSetOf()) { it.instanceId }
+        if (failedIds.isNotEmpty()) sync(slots, failedIds)
+    }
+
+    fun sync(slots: List<CharacterSlot>) = sync(slots, emptySet())
+
+    private fun sync(slots: List<CharacterSlot>, retryIds: Set<String>) {
         val desired = selectCharacterSlots(slots, ::resolveSlot)
         val desiredSlots = desired.map { it.value }
-        val diff = diffCharacterSlots(activeSlots, desiredSlots)
-        val retiring = diff.removedIds.mapNotNull(active::get)
-        retiring.forEach(CharacterBase::cancel)
-
+        val diff = diffCharacterSlots(activeSlots, desiredSlots, retryIds)
         val additions = diff.added.mapNotNull { slot ->
             createCharacter(slot)?.let { slot.instanceId to it }
         }.toMap()
+        // Keep failed entries visible for another retry if creating their replacement throws.
+        val retiring = diff.removedIds
+            .filter { it !in retryIds || it in additions }
+            .mapNotNull(active::get)
+        retiring.forEach(CharacterBase::cancel)
         diff.rebound.forEach { active[it.instanceId]?.bindHarness(it.harnessTool) }
 
         val next = desired.mapNotNull { (index, slot) ->
@@ -73,7 +84,7 @@ internal class CharacterManager(
         }
         try {
             // Cancelled entries are excluded before any of their native resources are removed.
-            if (diff.removedIds.isNotEmpty() || additions.isNotEmpty() || diff.rebound.isNotEmpty() ||
+            if (retiring.isNotEmpty() || additions.isNotEmpty() || diff.rebound.isNotEmpty() ||
                 ordered != next
             ) {
                 updateRelayBindings(collectCharacterRelayBindings(next, CharacterBase::instanceId, CharacterBase::harnessTool))

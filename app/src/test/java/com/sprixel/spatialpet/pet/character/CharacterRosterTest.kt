@@ -43,6 +43,18 @@ class CharacterRosterTest {
     }
 
     @Test
+    fun retryReplacesOnlyTheFailedSlots() {
+        val original = listOf(slot(1), slot(2), slot(3), slot(4))
+        val retried = listOf(original[1].copy(harnessTool = "codex"), original[3])
+        val desired = listOf(original[0], retried[0], original[2], retried[1])
+
+        assertEquals(
+            CharacterRosterDiff(retried.map { it.instanceId }, retried, emptyList()),
+            diffCharacterSlots(original, desired, retryIds = retried.map { it.instanceId }.toSet()),
+        )
+    }
+
+    @Test
     fun bindingsKeepIndependentInstanceIdsAndFanOutToTheSameTool() {
         val first = slot(1, " DSH ")
         val second = slot(2, "dsh")

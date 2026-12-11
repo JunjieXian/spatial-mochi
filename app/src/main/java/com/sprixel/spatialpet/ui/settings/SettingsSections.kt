@@ -87,6 +87,7 @@ internal fun CharacterListSection(
     onOpenAddCharacter: () -> Unit,
     onRemoveCharacter: (String) -> Unit,
     onSetCharacterHarness: (instanceId: String, toolId: String) -> Unit,
+    onRetryLoad: () -> Unit,
 ) {
     val profilesByPath = remember(availablePets) { availablePets.associateBy { it.configPath } }
     val runtimeById = remember(runtime) { runtime.associateBy { it.instanceId } }
@@ -135,6 +136,7 @@ internal fun CharacterListSection(
                 index = offset + 1,
                 onRemove = { onRemoveCharacter(slot.instanceId) },
                 onSetHarness = { onSetCharacterHarness(slot.instanceId, it) },
+                onRetryLoad = onRetryLoad,
             )
         }
     }
@@ -148,6 +150,7 @@ private fun CharacterSettingsCard(
     index: Int,
     onRemove: () -> Unit,
     onSetHarness: (String) -> Unit,
+    onRetryLoad: () -> Unit,
 ) {
     val loadState = runtime?.loadState ?: PetModelLoadState.LOADING
     val status = when (loadState) {
@@ -182,6 +185,11 @@ private fun CharacterSettingsCard(
                     color = if (loadState == PetModelLoadState.FAILED) PicoTheme.colorScheme.error
                         else PicoTheme.colorScheme.labelSecondary,
                 )
+            }
+            if (loadState == PetModelLoadState.FAILED) {
+                Button(onClick = onRetryLoad, size = ButtonDefaults.Small) {
+                    Text(appString(R.string.settings_character_retry))
+                }
             }
             Button(onClick = onRemove, size = ButtonDefaults.Small) {
                 Text(appString(R.string.settings_character_remove))

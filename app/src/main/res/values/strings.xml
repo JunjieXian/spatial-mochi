@@ -19,6 +19,7 @@
     <string name="pet_action_reset">Recenter</string>
     <string name="pet_load_failed">Load failed</string>
     <string name="pet_action_retry">Retry</string>
+    <string name="settings_character_retry">Retry loading</string>
 
     <string name="toolbar_conn_online">Online</string>
     <string name="toolbar_conn_connecting">Connecting</string>

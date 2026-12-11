@@ -79,6 +79,7 @@ internal fun SettingsSheet(
     onAddCharacter: (configPath: String, toolId: String) -> Unit,
     onRemoveCharacter: (instanceId: String) -> Unit,
     onSetCharacterHarness: (instanceId: String, toolId: String) -> Unit,
+    onRetryLoad: () -> Unit,
     onToggleRelayEnabled: (Boolean) -> Unit,
     onConnectRelay: (String) -> Unit,
     onStartLanScan: () -> Unit,
@@ -220,6 +221,7 @@ internal fun SettingsSheet(
                             onOpenAddCharacter = { isAddingCharacter = true },
                             onRemoveCharacter = onRemoveCharacter,
                             onSetCharacterHarness = onSetCharacterHarness,
+                            onRetryLoad = onRetryLoad,
                         )
                     SettingsTab.CONNECTION ->
                         ConnectionSettingsSection(

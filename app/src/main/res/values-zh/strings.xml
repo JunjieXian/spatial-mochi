@@ -19,6 +19,7 @@
     <string name="pet_action_reset">回中</string>
     <string name="pet_load_failed">加载失败</string>
     <string name="pet_action_retry">重试</string>
+    <string name="settings_character_retry">重试加载</string>
 
     <string name="toolbar_conn_online">在线</string>
     <string name="toolbar_conn_connecting">正在连接</string>

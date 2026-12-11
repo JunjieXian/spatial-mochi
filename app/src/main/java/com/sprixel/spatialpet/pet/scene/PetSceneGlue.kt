@@ -186,7 +186,10 @@ internal class PetSceneGlue(
     fun retryLoad() {
         val view = content ?: return
         if (disposed || loadState == PetModelLoadState.LOADING) return
-        if (loadState == PetModelLoadState.READY && characters.none { it.loadState == PetModelLoadState.FAILED }) return
+        if (loadState == PetModelLoadState.READY) {
+            characterManager?.retryFailedCharacters(desiredSlots)
+            return
+        }
         loader.close()
         releaseLoadedScene()
         layouts.invalidate()

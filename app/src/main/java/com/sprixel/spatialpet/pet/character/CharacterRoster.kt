@@ -14,15 +14,18 @@ internal data class CharacterRosterDiff(
 internal fun diffCharacterSlots(
     active: List<CharacterSlot>,
     desired: List<CharacterSlot>,
+    retryIds: Set<String> = emptySet(),
 ): CharacterRosterDiff {
     val previous = active.associateBy { it.instanceId }
     val next = desired.associateBy { it.instanceId }
     return CharacterRosterDiff(
-        removedIds = active.filter { next[it.instanceId]?.configPath != it.configPath }.map { it.instanceId },
-        added = desired.filter { previous[it.instanceId]?.configPath != it.configPath },
+        removedIds = active.filter { it.instanceId in retryIds || next[it.instanceId]?.configPath != it.configPath }
+            .map { it.instanceId },
+        added = desired.filter { it.instanceId in retryIds || previous[it.instanceId]?.configPath != it.configPath },
         rebound = desired.filter { slot ->
             val old = previous[slot.instanceId]
-            old != null && old.configPath == slot.configPath && old.harnessTool != slot.harnessTool
+            slot.instanceId !in retryIds &&
+                old != null && old.configPath == slot.configPath && old.harnessTool != slot.harnessTool
         },
     )
 }
