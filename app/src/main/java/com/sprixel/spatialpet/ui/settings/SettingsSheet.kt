@@ -44,11 +44,13 @@ import com.pico.spatial.ui.design.itemContentPadding
 import com.pico.spatial.ui.design.textStyle
 import com.pico.spatial.ui.design.windows.Sheet
 import com.sprixel.spatialpet.R
+import com.sprixel.spatialpet.pet.character.CharacterRuntimeInfo
 import com.sprixel.spatialpet.pet.config.PetCatalogEntry
 import com.sprixel.spatialpet.pet.network.DiscoveredRelayServer
 import com.sprixel.spatialpet.pet.network.RelayConnectionState
-import com.sprixel.spatialpet.pet.scene.PetModelLoadState
 import com.sprixel.spatialpet.settings.AppLanguage
+import com.sprixel.spatialpet.settings.CharacterSlot
+import com.sprixel.spatialpet.settings.MAX_CHARACTERS
 import com.sprixel.spatialpet.settings.appString
 
 enum class SettingsTab {
@@ -59,17 +61,13 @@ enum class SettingsTab {
 }
 
 /**
- * SpatialUI Settings [Sheet] allowing headset users to manage pets via a two-level drill-down
- * flow, connect to the desktop relay, switch UI language, and view project info.
+ * SpatialUI Settings [Sheet] for character management, desktop relay, language, and app info.
  */
 @Composable
 internal fun SettingsSheet(
     availablePets: List<PetCatalogEntry>,
-    selectedPetConfigPath: String,
-    selectedHarnessTool: String,
-    petHarnessTools: Map<String, String>,
-    petLoadState: PetModelLoadState,
-    isSwitchingPet: Boolean,
+    characters: List<CharacterSlot>,
+    runtime: List<CharacterRuntimeInfo>,
     relayEnabled: Boolean,
     relayServerUrl: String,
     relayConnectionState: RelayConnectionState,
@@ -78,9 +76,9 @@ internal fun SettingsSheet(
     hasScannedLan: Boolean,
     discoveredServers: List<DiscoveredRelayServer>,
     currentLanguage: AppLanguage,
-    onSelectPet: (String) -> Unit,
-    onSelectHarnessTool: (petConfigPath: String, toolId: String) -> Unit,
-    onRetryLoadPet: () -> Unit,
+    onAddCharacter: (configPath: String, toolId: String) -> Unit,
+    onRemoveCharacter: (instanceId: String) -> Unit,
+    onSetCharacterHarness: (instanceId: String, toolId: String) -> Unit,
     onToggleRelayEnabled: (Boolean) -> Unit,
     onConnectRelay: (String) -> Unit,
     onStartLanScan: () -> Unit,
@@ -89,14 +87,7 @@ internal fun SettingsSheet(
     onDismiss: () -> Unit,
 ) {
     var selectedTab by remember { mutableStateOf(SettingsTab.PET) }
-    var detailPetConfigPath by remember { mutableStateOf<String?>(null) }
-    val detailPet =
-        remember(availablePets, detailPetConfigPath) {
-            detailPetConfigPath?.let { path ->
-                availablePets.firstOrNull { it.configPath.equals(path, ignoreCase = true) }
-            }
-        }
-    val activeDetailPet = if (selectedTab == SettingsTab.PET) detailPet else null
+    var isAddingCharacter by remember { mutableStateOf(false) }
 
     LaunchedEffect(selectedTab) {
         if (selectedTab == SettingsTab.CONNECTION && !isScanningLan && !hasScannedLan) {
@@ -108,8 +99,8 @@ internal fun SettingsSheet(
         modifier = Modifier.width(600.dp),
         properties = DialogProperties(dismissOnBackPress = true, dismissOnClickOutside = false),
         onDismissRequest = {
-            if (activeDetailPet != null) {
-                detailPetConfigPath = null
+            if (isAddingCharacter) {
+                isAddingCharacter = false
             } else {
                 onDismiss()
             }
@@ -118,10 +109,10 @@ internal fun SettingsSheet(
         contentPadding = PaddingValues(start = 28.dp, top = 0.dp, end = 28.dp, bottom = 24.dp),
         contentSpace = 16.dp,
         leadingAction = {
-            if (activeDetailPet != null) {
+            if (isAddingCharacter) {
                 SheetHeaderBackButton(
                     contentDescription = appString(R.string.settings_back_cd),
-                    onClick = { detailPetConfigPath = null },
+                    onClick = { isAddingCharacter = false },
                 )
             } else {
                 SheetHeaderCloseButton(
@@ -131,7 +122,7 @@ internal fun SettingsSheet(
             }
         },
         trailingAction =
-            if (activeDetailPet != null) {
+            if (isAddingCharacter) {
                 {
                     SheetHeaderCloseButton(
                         contentDescription = appString(R.string.settings_close_cd),
@@ -143,14 +134,14 @@ internal fun SettingsSheet(
             },
         title = {
             Text(
-                text = activeDetailPet?.profile?.name ?: appString(R.string.settings_title),
+                text = appString(if (isAddingCharacter) R.string.settings_character_add else R.string.settings_title),
                 fontWeight = FontWeight.Bold,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
         },
     ) {
-        if (activeDetailPet == null) {
+        if (!isAddingCharacter) {
             val segmentSize = SegmentControlDefaults.Regular
             SegmentControl(
                 modifier =
@@ -176,10 +167,7 @@ internal fun SettingsSheet(
                         }
                     SegmentItem(
                         selected = selectedTab == tab,
-                        onClick = {
-                            detailPetConfigPath = null
-                            selectedTab = tab
-                        },
+                        onClick = { selectedTab = tab },
                         textStyle = segmentSize.textStyle(),
                         contentPadding = segmentSize.itemContentPadding(),
                         title = {
@@ -205,55 +193,33 @@ internal fun SettingsSheet(
             }
         }
 
-        if (activeDetailPet != null) {
-            val isDetailPetActive = activeDetailPet.configPath.equals(selectedPetConfigPath, ignoreCase = true)
-            val detailPetTool =
-                if (isDetailPetActive && selectedHarnessTool.isNotBlank()) {
-                    selectedHarnessTool
-                } else {
-                    petHarnessTools[activeDetailPet.configPath] ?: activeDetailPet.profile.defaultHarnessTool
-                }
-            Column(
-                modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 320.dp, max = 440.dp)
-                        .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                PetDetailSection(
-                    pet = activeDetailPet,
-                    isActivePet = isDetailPetActive,
-                    harnessTool = detailPetTool,
-                    petLoadState = petLoadState,
-                    isSwitchingPet = isSwitchingPet,
-                    onActivatePet = onSelectPet,
-                    onSelectHarnessTool = { toolId ->
-                        onSelectHarnessTool(activeDetailPet.configPath, toolId)
+        val scrollState = rememberScrollState()
+        LaunchedEffect(isAddingCharacter) { scrollState.scrollTo(0) }
+        Column(
+            modifier = Modifier.fillMaxWidth()
+                .heightIn(min = 320.dp, max = 440.dp)
+                .verticalScroll(scrollState),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            if (isAddingCharacter) {
+                AddCharacterSection(
+                    availablePets = availablePets,
+                    canAddCharacter = characters.size < MAX_CHARACTERS,
+                    onAddCharacter = { configPath, toolId ->
+                        onAddCharacter(configPath, toolId)
+                        isAddingCharacter = false
                     },
-                    onRetryLoadPet = onRetryLoadPet,
                 )
-            }
-        } else {
-            Column(
-                modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 320.dp, max = 440.dp)
-                        .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
+            } else {
                 when (selectedTab) {
                     SettingsTab.PET ->
-                        PetListSection(
+                        CharacterListSection(
                             availablePets = availablePets,
-                            selectedPetConfigPath = selectedPetConfigPath,
-                            selectedHarnessTool = selectedHarnessTool,
-                            petHarnessTools = petHarnessTools,
-                            petLoadState = petLoadState,
-                            isSwitchingPet = isSwitchingPet,
-                            onOpenPetDetail = { configPath -> detailPetConfigPath = configPath },
-                            onRetryLoadPet = onRetryLoadPet,
+                            characters = characters,
+                            runtime = runtime,
+                            onOpenAddCharacter = { isAddingCharacter = true },
+                            onRemoveCharacter = onRemoveCharacter,
+                            onSetCharacterHarness = onSetCharacterHarness,
                         )
                     SettingsTab.CONNECTION ->
                         ConnectionSettingsSection(

@@ -2,7 +2,6 @@ package com.sprixel.spatialpet.content
 
 import android.os.Handler
 import android.os.Looper
-import android.util.Log
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
@@ -49,9 +48,7 @@ import com.sprixel.spatialpet.pet.scene.PetModelLoadState
 import com.sprixel.spatialpet.pet.scene.PetSceneGlue
 import com.sprixel.spatialpet.pet.scene.VolumeLayoutSnapshot
 import com.sprixel.spatialpet.pet.state.AgentStateSystem
-import com.sprixel.spatialpet.pet.state.PetState
 import com.sprixel.spatialpet.settings.AppSettingsRepository
-import com.sprixel.spatialpet.settings.CharacterSlot
 import com.sprixel.spatialpet.settings.ProvideAppLocale
 import com.sprixel.spatialpet.settings.SharedPreferencesKeyValueStore
 import com.sprixel.spatialpet.ui.PetFloatingControls
@@ -104,8 +101,7 @@ fun HomePage() {
                             serverUrl = initial.relayServerUrl,
                             enabled = initial.relayEnabled,
                         ),
-                    // TODO(integration): Connect settingsRepository::updateCharacterPose.
-                    onCharacterPoseChanged = { id, pose -> Log.d("SpatialPetHome", "Settled $id at $pose") },
+                    onCharacterPoseChanged = settingsRepository::updateCharacterPose,
                 )
             }
         val lanDiscovery = remember { RelayLanDiscovery() }
@@ -194,27 +190,16 @@ fun HomePage() {
         LaunchedEffect(showSettings) {
             toolbarFocusController.onSettingsOpenChanged(showSettings)
         }
-        // TODO(integration): Observe settings.characters directly after merging the settings work.
-        LaunchedEffect(scene, settings.selectedPetConfigPath, settings.selectedHarnessTool) {
-            scene.syncCharacters(
-                listOf(
-                    CharacterSlot(
-                        instanceId = "deepseek-00000000",
-                        configPath = settings.selectedPetConfigPath,
-                        harnessTool = settings.selectedHarnessTool,
-                    ),
-                ),
-            )
+        // syncCharacters is idempotent and ignores pose changes of live instances.
+        LaunchedEffect(scene, settings.characters) {
+            scene.syncCharacters(settings.characters)
         }
-        // TODO(integration): Feed the plural runtime list to both UI surfaces.
-        val activeCharacter = scene.characters.firstOrNull()
-        val activeLoadState = if (scene.loadState == PetModelLoadState.READY) {
-            activeCharacter?.loadState ?: scene.loadState
-        } else {
-            scene.loadState
-        }
-        LaunchedEffect(activeLoadState) {
-            toolbarFocusController.onLoadFailedChanged(activeLoadState == PetModelLoadState.FAILED)
+        val characterRuntime = scene.characters
+        val anyLoadFailed =
+            scene.loadState == PetModelLoadState.FAILED ||
+                characterRuntime.any { it.loadState == PetModelLoadState.FAILED }
+        LaunchedEffect(anyLoadFailed) {
+            toolbarFocusController.onLoadFailedChanged(anyLoadFailed)
         }
 
         val relayConnectionState by scene.relayConnectionState.collectAsState()
@@ -282,8 +267,8 @@ fun HomePage() {
 
             if (isToolbarVisible) {
                 PetFloatingControls(
-                    loadState = activeLoadState,
-                    petState = activeCharacter?.state ?: PetState.IDLE,
+                    characters = characterRuntime,
+                    sceneLoadState = scene.loadState,
                     relayConnectionState = relayConnectionState,
                     relayEnabled = settings.relayEnabled,
                     onRetryLoad = scene::retryLoad,
@@ -296,11 +281,8 @@ fun HomePage() {
             if (showSettings) {
                 SettingsSheet(
                     availablePets = availablePets,
-                    selectedPetConfigPath = settings.selectedPetConfigPath,
-                    selectedHarnessTool = activeCharacter?.harnessTool ?: settings.selectedHarnessTool,
-                    petHarnessTools = settings.petHarnessTools,
-                    petLoadState = activeLoadState,
-                    isSwitchingPet = false,
+                    characters = settings.characters,
+                    runtime = characterRuntime,
                     relayEnabled = settings.relayEnabled,
                     relayServerUrl = relayServerUrl,
                     relayConnectionState = relayConnectionState,
@@ -309,9 +291,11 @@ fun HomePage() {
                     hasScannedLan = hasScannedLan,
                     discoveredServers = discoveredServers,
                     currentLanguage = settings.language,
-                    onSelectPet = settingsRepository::selectPet,
-                    onSelectHarnessTool = settingsRepository::selectHarnessToolForPet,
-                    onRetryLoadPet = scene::retryLoad,
+                    onAddCharacter = { configPath, toolId ->
+                        settingsRepository.addCharacter(configPath, toolId)
+                    },
+                    onRemoveCharacter = settingsRepository::removeCharacter,
+                    onSetCharacterHarness = settingsRepository::setCharacterHarnessTool,
                     onToggleRelayEnabled = { enabled ->
                         settingsRepository.setRelayEnabled(enabled)
                         scene.updateRelaySettings(settings.relayServerUrl, enabled)

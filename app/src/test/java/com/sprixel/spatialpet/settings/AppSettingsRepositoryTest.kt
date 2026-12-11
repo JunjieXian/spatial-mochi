@@ -1,13 +1,18 @@
 package com.sprixel.spatialpet.settings
 
 import com.sprixel.spatialpet.pet.config.PetCatalogEntry
+import com.sprixel.spatialpet.pet.config.PetProfileCatalog
 import com.sprixel.spatialpet.pet.config.PetProfileConfig
 import com.sprixel.spatialpet.pet.network.RelayConfig
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.json.JSONArray
+import org.json.JSONObject
 import java.io.File
 import java.util.Locale
 import javax.xml.parsers.DocumentBuilderFactory
@@ -16,12 +21,15 @@ class AppSettingsRepositoryTest {
     private class InMemorySettingsStore : SettingsKeyValueStore {
         private val strings = mutableMapOf<String, String>()
         private val booleans = mutableMapOf<String, Boolean>()
+        var characterWrites = 0
+            private set
 
         override fun getString(key: String, defaultValue: String?): String? =
             strings[key] ?: defaultValue
 
         override fun putString(key: String, value: String) {
             strings[key] = value
+            if (key == AppSettingsRepository.KEY_CHARACTERS) characterWrites++
         }
 
         override fun getBoolean(key: String, defaultValue: Boolean): Boolean =
@@ -74,131 +82,206 @@ class AppSettingsRepositoryTest {
     }
 
     @Test
-    fun repository_fallsBackOnInvalidPersistedValuesAndPersistsUpdates() {
+    fun firstLaunchPersistsOneDefaultDeepseek() {
+        val store = InMemorySettingsStore()
+        val character = repository(store).settings.value.characters.single()
+
+        assertEquals("deepseek-00000001", character.instanceId)
+        assertEquals(PetProfileCatalog.DEFAULT_PET_CONFIG_PATH, character.configPath)
+        assertEquals("dsh", character.harnessTool)
+        assertNull(character.pose)
+        assertEquals(1, store.characterWrites)
+        assertEquals(listOf(character), repository(store, nextSeed = { 2 }).settings.value.characters)
+        assertEquals(1, store.characterWrites)
+    }
+
+    @Test
+    fun migratesLegacySelectionAndHarnessOnce() {
+        val store = InMemorySettingsStore().apply {
+            putString(AppSettingsRepository.KEY_SELECTED_PET_CONFIG_PATH, "asset:///pets/OTHER.json")
+            putString(AppSettingsRepository.harnessToolKeyForPet("pets/other.json"), "Claude Code")
+            putString(AppSettingsRepository.harnessToolKeyForPet("pets/deepseek.json"), "codex")
+        }
+        val character = repository(store).settings.value.characters.single()
+
+        assertEquals("other-00000001", character.instanceId)
+        assertEquals("pets/other.json", character.configPath)
+        assertEquals("claude-code", character.harnessTool)
+        assertEquals(1, store.characterWrites)
+
+        store.putString(AppSettingsRepository.KEY_SELECTED_PET_CONFIG_PATH, "pets/deepseek.json")
+        assertEquals(listOf(character), repository(store).settings.value.characters)
+        assertEquals(1, store.characterWrites)
+    }
+
+    @Test
+    fun migratesLegacyHarnessWhenSelectionWasNeverSet() {
+        val store = InMemorySettingsStore().apply {
+            putString(AppSettingsRepository.harnessToolKeyForPet("pets/other.json"), "codex")
+        }
+        val character = repository(store).settings.value.characters.single()
+
+        assertEquals("pets/other.json", character.configPath)
+        assertEquals("codex", character.harnessTool)
+        assertEquals(1, store.characterWrites)
+    }
+
+    @Test
+    fun emptyListPersistsAndTakesPrecedenceOverLegacySettings() {
+        val store = InMemorySettingsStore().apply {
+            putString(AppSettingsRepository.KEY_SELECTED_PET_CONFIG_PATH, "pets/other.json")
+        }
+        val repo = repository(store)
+        repo.removeCharacter(repo.settings.value.characters.single().instanceId)
+
+        assertEquals("[]", store.getString(AppSettingsRepository.KEY_CHARACTERS, null))
+        assertTrue(repository(store).settings.value.characters.isEmpty())
+        assertEquals(2, store.characterWrites)
+    }
+
+    @Test
+    fun addsUpToFiveCharactersAndGeneratesUniqueIdsOnCollisions() {
+        val store = InMemorySettingsStore()
+        val repo = repository(store, nextSeed = { -1 })
+
+        assertNull(repo.addCharacter("pets/missing.json"))
+        repeat(MAX_CHARACTERS - 1) {
+            assertNotNull(repo.addCharacter("asset:///pets/DeepSeek.json", "   "))
+        }
+        assertNull(repo.addCharacter("pets/other.json"))
+
+        val characters = repo.settings.value.characters
+        val ids = characters.map { it.instanceId }
+        assertEquals(MAX_CHARACTERS, ids.toSet().size)
+        assertTrue(ids.all { it.matches(Regex("deepseek-[0-9a-f]{8}")) })
+        assertEquals("deepseek-ffffffff", ids.first())
+        assertTrue(characters.all { it.harnessTool == "dsh" })
+        assertEquals(MAX_CHARACTERS, store.characterWrites)
+    }
+
+    @Test
+    fun rebindsAndRemovesIndividualInstances() {
+        val store = InMemorySettingsStore()
+        val repo = repository(store)
+        val first = repo.settings.value.characters.single()
+        val second = checkNotNull(repo.addCharacter(first.configPath, "Codex CLI"))
+        val third = checkNotNull(repo.addCharacter("pets/other.json"))
+        assertEquals("codex", second.harnessTool)
+        assertEquals("codex", third.harnessTool)
+
+        repo.setCharacterHarnessTool(second.instanceId, "Claude Code")
+        val rebound = second.copy(harnessTool = "claude-code")
+        assertEquals(listOf(first, rebound, third), repo.settings.value.characters)
+        repo.removeCharacter(first.instanceId)
+        assertEquals(listOf(rebound, third), repository(store).settings.value.characters)
+
+        val current = repo.settings.value
+        val writes = store.characterWrites
+        repo.removeCharacter(first.instanceId)
+        repo.setCharacterHarnessTool(second.instanceId, "claude-code")
+        repo.setCharacterHarnessTool(second.instanceId, "")
+        repo.setCharacterHarnessTool(first.instanceId, "dsh")
+        assertSame(current, repo.settings.value)
+        assertEquals(writes, store.characterWrites)
+    }
+
+    @Test
+    fun persistsChangedPoseAndIgnoresIdenticalInvalidOrRemovedPoseUpdates() {
+        val store = InMemorySettingsStore()
+        val repo = repository(store)
+        val first = repo.settings.value.characters.single()
+        val pose = CharacterPose(x = 0.1f, y = -0.02f, z = 0.3f, yawDegrees = -90f)
+
+        repo.updateCharacterPose(first.instanceId, pose)
+        assertEquals(first.copy(pose = pose), repository(store).settings.value.characters.single())
+
+        val current = repo.settings.value
+        repo.updateCharacterPose(first.instanceId, pose)
+        repo.updateCharacterPose(first.instanceId, pose.copy(x = Float.NaN))
+        assertSame(current, repo.settings.value)
+        assertEquals(2, store.characterWrites)
+
+        repo.removeCharacter(first.instanceId)
+        repo.updateCharacterPose(first.instanceId, pose)
+        assertTrue(repo.settings.value.characters.isEmpty())
+        assertEquals(3, store.characterWrites)
+    }
+
+    @Test
+    fun decodingDiscardsBadEntriesAndTruncatesAfterFiveValidUniqueCharacters() {
+        val store = InMemorySettingsStore()
+        val first = savedCharacter(1)
+        val corruptPose = JSONObject().put("x", "invalid")
+        val data = JSONArray()
+            .put("invalid entry")
+            .put(savedCharacter(2).put("pose", corruptPose))
+            .put(savedCharacter(3).put("configPath", "pets/missing.json"))
+            .put(savedCharacter(4).put("harnessTool", 42))
+            .put(savedCharacter(5).put("instanceId", "invalid-id"))
+            .put(first)
+            .put(savedCharacter(1).put("harnessTool", "codex"))
+        for (seed in 2..7) data.put(savedCharacter(seed))
+        store.putString(AppSettingsRepository.KEY_CHARACTERS, data.toString())
+
+        val characters = repository(store).settings.value.characters
+        assertEquals((1..5).map { "deepseek-0000000$it" }, characters.map { it.instanceId })
+        assertTrue(characters.all { it.harnessTool == "dsh" && it.pose == null })
+        assertEquals(1, store.characterWrites)
+    }
+
+    @Test
+    fun corruptArrayDoesNotRestoreLegacyCharacter() {
+        val store = InMemorySettingsStore().apply {
+            putString(AppSettingsRepository.KEY_SELECTED_PET_CONFIG_PATH, "pets/other.json")
+            putString(AppSettingsRepository.KEY_CHARACTERS, "not an array")
+        }
+
+        assertTrue(repository(store).settings.value.characters.isEmpty())
+        assertEquals(1, store.characterWrites)
+    }
+
+    @Test
+    fun relayAndLanguageStillFallBackAndPersistUpdates() {
         val store = InMemorySettingsStore().apply {
             putString(AppSettingsRepository.KEY_SELECTED_PET_CONFIG_PATH, "pets/missing.json")
             putString(AppSettingsRepository.KEY_RELAY_SERVER_URL, "http://not-ws:8765")
             putBoolean(AppSettingsRepository.KEY_RELAY_ENABLED, false)
             putString(AppSettingsRepository.KEY_APP_LANGUAGE, "unknown-tag")
         }
+        val repo = repository(store)
 
-        val repo =
-            AppSettingsRepository(
-                store = store,
-                defaultRelayConfig = RelayConfig(serverUrl = "ws://10.0.2.2:8765/ws", enabled = true),
-                availablePets = sampleCatalog,
-                systemLocaleProvider = { Locale.SIMPLIFIED_CHINESE },
-            )
-
-        assertEquals("pets/deepseek.json", repo.settings.value.selectedPetConfigPath)
+        assertEquals(PetProfileCatalog.DEFAULT_PET_CONFIG_PATH, repo.settings.value.characters.single().configPath)
         assertEquals("ws://10.0.2.2:8765/ws", repo.settings.value.relayServerUrl)
         assertFalse(repo.settings.value.relayEnabled)
         assertEquals(AppLanguage.ZH_CN, repo.settings.value.language)
 
-        repo.selectPet("pets/other.json")
         repo.updateRelayConnection("ws://192.168.1.42:8765/ws", enabled = true)
         repo.setLanguage(AppLanguage.EN_US)
 
-        val reloaded =
-            AppSettingsRepository(
-                store = store,
-                defaultRelayConfig = RelayConfig(),
-                availablePets = sampleCatalog,
-                systemLocaleProvider = { Locale.SIMPLIFIED_CHINESE },
-            )
-        assertEquals("pets/other.json", reloaded.settings.value.selectedPetConfigPath)
-        assertEquals("ws://192.168.1.42:8765/ws", reloaded.settings.value.relayServerUrl)
-        assertTrue(reloaded.settings.value.relayEnabled)
-        assertEquals(AppLanguage.EN_US, reloaded.settings.value.language)
+        val reloaded = repository(store).settings.value
+        assertEquals("ws://192.168.1.42:8765/ws", reloaded.relayServerUrl)
+        assertTrue(reloaded.relayEnabled)
+        assertEquals(AppLanguage.EN_US, reloaded.language)
     }
 
-    @Test
-    fun repository_resolvesDefaultHarnessToolAndPersistsPerPetOverrides() {
-        val store = InMemorySettingsStore()
-        val repo =
-            AppSettingsRepository(
-                store = store,
-                defaultRelayConfig = RelayConfig(),
-                availablePets = sampleCatalog,
-                systemLocaleProvider = { Locale.US },
-            )
-
-        assertEquals("pets/deepseek.json", repo.settings.value.selectedPetConfigPath)
-        assertEquals("dsh", repo.settings.value.selectedHarnessTool)
-        assertEquals(
-            mapOf("pets/deepseek.json" to "dsh", "pets/other.json" to "codex"),
-            repo.settings.value.petHarnessTools,
+    private fun repository(
+        store: InMemorySettingsStore,
+        nextSeed: () -> Int = { 1 },
+    ): AppSettingsRepository =
+        AppSettingsRepository(
+            store = store,
+            defaultRelayConfig = RelayConfig(serverUrl = "ws://10.0.2.2:8765/ws", enabled = true),
+            availablePets = sampleCatalog,
+            systemLocaleProvider = { Locale.SIMPLIFIED_CHINESE },
+            nextInstanceIdSeed = nextSeed,
         )
 
-        repo.selectHarnessTool("Antigravity")
-        assertEquals("antigravity", repo.settings.value.selectedHarnessTool)
-
-        // Blank tool selection is ignored.
-        repo.selectHarnessTool("   ")
-        assertEquals("antigravity", repo.settings.value.selectedHarnessTool)
-
-        // Switching pets loads the new pet's default tool, then persists its own override.
-        repo.selectPet("pets/other.json")
-        assertEquals("codex", repo.settings.value.selectedHarnessTool)
-        repo.selectHarnessTool("claude code")
-        assertEquals("claude-code", repo.settings.value.selectedHarnessTool)
-
-        // Switching back preserves Deepseek's Antigravity override.
-        repo.selectPet("pets/deepseek.json")
-        assertEquals("antigravity", repo.settings.value.selectedHarnessTool)
-
-        val reloaded =
-            AppSettingsRepository(
-                store = store,
-                defaultRelayConfig = RelayConfig(),
-                availablePets = sampleCatalog,
-                systemLocaleProvider = { Locale.US },
-            )
-        assertEquals("pets/deepseek.json", reloaded.settings.value.selectedPetConfigPath)
-        assertEquals("antigravity", reloaded.settings.value.selectedHarnessTool)
-        assertEquals(
-            mapOf("pets/deepseek.json" to "antigravity", "pets/other.json" to "claude-code"),
-            reloaded.settings.value.petHarnessTools,
-        )
-    }
-
-    @Test
-    fun repository_updatesInactivePetHarnessToolWithoutAffectingActivePet() {
-        val store = InMemorySettingsStore()
-        val repo =
-            AppSettingsRepository(
-                store = store,
-                defaultRelayConfig = RelayConfig(),
-                availablePets = sampleCatalog,
-                systemLocaleProvider = { Locale.US },
-            )
-
-        assertEquals("pets/deepseek.json", repo.settings.value.selectedPetConfigPath)
-        assertEquals("dsh", repo.settings.value.selectedHarnessTool)
-
-        // Configuring an inactive pet persists its tool binding without changing the active pet's binding.
-        repo.selectHarnessToolForPet("pets/other.json", "claude code")
-        assertEquals("dsh", repo.settings.value.selectedHarnessTool)
-        assertEquals("claude-code", repo.settings.value.petHarnessTools["pets/other.json"])
-
-        // Unknown pet path is safely ignored.
-        repo.selectHarnessToolForPet("pets/nonexistent.json", "codex")
-        assertFalse(repo.settings.value.petHarnessTools.containsKey("pets/nonexistent.json"))
-
-        // Reloading from store and switching to the second pet picks up the saved binding.
-        val reloaded =
-            AppSettingsRepository(
-                store = store,
-                defaultRelayConfig = RelayConfig(),
-                availablePets = sampleCatalog,
-                systemLocaleProvider = { Locale.US },
-            )
-        assertEquals("dsh", reloaded.settings.value.selectedHarnessTool)
-        assertEquals("claude-code", reloaded.settings.value.petHarnessTools["pets/other.json"])
-
-        reloaded.selectPet("pets/other.json")
-        assertEquals("claude-code", reloaded.settings.value.selectedHarnessTool)
-    }
+    private fun savedCharacter(seed: Int): JSONObject =
+        JSONObject()
+            .put("instanceId", "deepseek-0000000$seed")
+            .put("configPath", PetProfileCatalog.DEFAULT_PET_CONFIG_PATH)
+            .put("harnessTool", "DeepSeek Harness")
+            .put("pose", JSONObject.NULL)
 
     @Test
     fun englishAndChineseStringResourcesDeclareIdenticalKeys() {
