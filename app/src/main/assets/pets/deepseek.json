@@ -6,15 +6,19 @@
   "defaultAnimation": "Idle",
   "defaultHarnessTool": "dsh",
   "icon": "icons/deepseek_avatar.png",
-  "animations": {
+  "commonAnimations": {
     "idle": "Idle",
     "thinking": "Thinking",
     "working": "Working",
     "waiting": "Waiting",
     "done": "Done",
     "error": "Error",
-    "held": "Held",
-    "happy": "Happy",
-    "sleepy": "Sleepy"
+    "held": "Held"
+  },
+  "customConfig": {
+    "extendAnimations": {
+      "happy": "Happy",
+      "sleepy": "Sleepy"
+    }
   }
 }

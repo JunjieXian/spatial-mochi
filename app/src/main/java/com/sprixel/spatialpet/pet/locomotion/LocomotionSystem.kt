@@ -81,6 +81,7 @@ class LocomotionSystem : System() {
     override fun update(context: SceneUpdateContext) {
         val dt = context.deltaTime
         if (!dt.isFinite() || dt <= 0f) return
+        val frameCallbacks = linkedSetOf<() -> Unit>()
         for (entity in context.scene.queryEntity(query)) {
             val state = states[entity] ?: continue
             val component = entity.components[LocomotionComponent::class.java] ?: continue
@@ -89,7 +90,7 @@ class LocomotionSystem : System() {
             val previousYaw = state.yawDegrees
             state.step(dt, component.moveSpeed, component.gravity, component.gravityEnabled)
             if (state.position != previousPosition) transform.writePosition(state)
-            if (state.velocityY == 0f && lastLoggedSettledY[entity] != state.position.y) {
+            if (state.isSettled && lastLoggedSettledY[entity] != state.position.y) {
                 lastLoggedSettledY[entity] = state.position.y
                 Log.i(
                     TAG,
@@ -100,7 +101,10 @@ class LocomotionSystem : System() {
                 val angles = transform.eulerAngles
                 transform.setEulerAngles(EulerAngles(angles.pitch, state.yawDegrees, angles.roll))
             }
+            onFrame[entity]?.let(frameCallbacks::add)
         }
+        // All poses for this scene are current before any character selects an avoidance target.
+        frameCallbacks.forEach { it() }
     }
 
     // SDK registration instantiates the system by class. The scene owns enrollment and teardown.
@@ -109,9 +113,15 @@ class LocomotionSystem : System() {
         private const val TAG = "SpatialPetLocomotion"
         private val states = mutableMapOf<Entity, LocomotionRuntimeState>()
         private val lastLoggedSettledY = mutableMapOf<Entity, Float>()
+        private val onFrame = mutableMapOf<Entity, () -> Unit>()
 
         /** Registers the entity using its current local pose and the measured safe root bounds. */
-        internal fun setBounds(entity: Entity, bounds: PetVolumeBounds, surfaceQuery: SurfaceHeightQuery) {
+        internal fun setBounds(
+            entity: Entity,
+            bounds: PetVolumeBounds,
+            surfaceQuery: SurfaceHeightQuery,
+            onSceneFrame: () -> Unit,
+        ) {
             val transform = entity.components[TransformComponent::class.java] ?: return
             val state = states[entity]
             if (state != null) {
@@ -126,6 +136,11 @@ class LocomotionSystem : System() {
                 transform.eulerAngles.yaw,
                 surfaceQuery,
             )
+            onFrame[entity] = onSceneFrame
+        }
+
+        internal fun motion(entity: Entity): CharacterMotion? = states[entity]?.let {
+            CharacterMotion(it.position, it.yawDegrees, it.isSettled, it.hasMoveTarget)
         }
 
         fun beginExternalControl(entity: Entity) {
@@ -169,6 +184,7 @@ class LocomotionSystem : System() {
         fun removeEntity(entity: Entity) {
             states.remove(entity)
             lastLoggedSettledY.remove(entity)
+            onFrame.remove(entity)
         }
 
         private fun TransformComponent.writePosition(state: LocomotionRuntimeState) {
@@ -177,6 +193,13 @@ class LocomotionSystem : System() {
         }
     }
 }
+
+internal data class CharacterMotion(
+    val position: SpatialVec3,
+    val yawDegrees: Float,
+    val isSettled: Boolean,
+    val hasMoveTarget: Boolean,
+)
 
 internal class LocomotionRuntimeState(
     private var bounds: PetVolumeBounds,
@@ -193,6 +216,10 @@ internal class LocomotionRuntimeState(
     private var externalControlActive = false
     private var moveTarget: SpatialVec3? = null
     private var lookAtYawDegrees: Float? = null
+    private var grounded = false
+
+    val hasMoveTarget: Boolean get() = moveTarget != null
+    val isSettled: Boolean get() = grounded && !externalControlActive && !hasMoveTarget
 
     fun setBounds(bounds: PetVolumeBounds) {
         this.bounds = bounds
@@ -202,7 +229,9 @@ internal class LocomotionRuntimeState(
 
     fun beginExternalControl() {
         externalControlActive = true
+        grounded = false
         velocityY = 0f
+        clearMoveTarget()
     }
 
     fun applyExternalDelta(deltaMeters: SpatialVec3): Boolean {
@@ -251,18 +280,23 @@ internal class LocomotionRuntimeState(
                 val nextY = position.y + (previousVelocity + velocityY) * (0.5f * dt)
                 position = position.copy(y = max(nextY, supportY))
                 if (position.y == supportY) velocityY = 0f
+                grounded = position.y == supportY
                 // Keep the horizontal drop location through the landing frame.
                 turnToward(lookAtYawDegrees, dt)
                 return
             }
         }
         velocityY = 0f
+        grounded = true
         turnToward(stepMove(dt, moveSpeed) ?: lookAtYawDegrees, dt)
     }
 
     private fun stepMove(dt: Float, moveSpeed: Float): Float? {
         val target = moveTarget ?: return null
-        if (!moveSpeed.isFinite() || moveSpeed <= 0f) return null
+        if (!moveSpeed.isFinite() || moveSpeed <= 0f) {
+            clearMoveTarget()
+            return null
+        }
         val destination = PetLocomotionMath.clampToHorizontalPlane(target, position.y, bounds)
         val distance = position.distanceXZ(destination)
         if (distance == 0f) {

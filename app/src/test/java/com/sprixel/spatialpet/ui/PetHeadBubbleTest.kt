@@ -1,5 +1,6 @@
 package com.sprixel.spatialpet.ui
 
+import com.sprixel.spatialpet.pet.character.DEEPSEEK_IDLE_TO_SLEEPY_SECONDS
 import com.sprixel.spatialpet.pet.state.PetAnimationStateMachine
 import com.sprixel.spatialpet.pet.state.PetState
 import com.sprixel.spatialpet.pet.state.PetVisualStatus
@@ -90,7 +91,7 @@ class PetHeadBubbleTest {
 
     @Test
     fun autoSleepyBubbleAppearsAfterIdleTimeoutAndHidesOnWake() {
-        val machine = PetAnimationStateMachine()
+        val machine = PetAnimationStateMachine(idleToSleepySeconds = DEEPSEEK_IDLE_TO_SLEEPY_SECONDS)
         assertFalse(resolvePetBubbleUiState(machine.visualStatus).visible)
 
         machine.tick(300f)

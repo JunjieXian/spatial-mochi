@@ -20,6 +20,14 @@ object PetProfileCatalog {
     private const val TAG: String = "PetProfileCatalog"
 
     /**
+     * Finds a profile by its canonical asset path, without substituting another profile on a miss.
+     */
+    internal fun findEntry(catalog: List<PetCatalogEntry>, configPath: String): PetCatalogEntry? {
+        val normalized = normalizeConfigPath(configPath)
+        return catalog.firstOrNull { it.configPath.equals(normalized, ignoreCase = true) }
+    }
+
+    /**
      * Normalizes an asset config path by trimming whitespace and stripping `asset://` and `/`.
      */
     fun normalizeConfigPath(raw: String): String =
@@ -109,12 +117,10 @@ object PetProfileCatalog {
 
         val normalizedSaved = normalizeConfigPath(savedConfigPath.orEmpty())
         if (normalizedSaved.isNotEmpty()) {
-            catalog.firstOrNull { it.configPath.equals(normalizedSaved, ignoreCase = true) }
-                ?.let { return it.configPath }
+            findEntry(catalog, normalizedSaved)?.let { return it.configPath }
         }
 
-        catalog.firstOrNull { it.configPath.equals(normalizedFallback, ignoreCase = true) }
-            ?.let { return it.configPath }
+        findEntry(catalog, normalizedFallback)?.let { return it.configPath }
 
         return catalog.first().configPath
     }

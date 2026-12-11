@@ -1,6 +1,7 @@
 package com.sprixel.spatialpet.pet.config
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
@@ -63,6 +64,8 @@ class PetProfileCatalogTest {
             "pets/alpha.json",
             PetProfileCatalog.resolveSelectedConfigPath("asset:///pets/ALPHA.json", catalog),
         )
+        assertEquals(catalog.first(), PetProfileCatalog.findEntry(catalog, "asset:///pets/ALPHA.json"))
+        assertNull(PetProfileCatalog.findEntry(catalog, "pets/deleted.json"))
         assertEquals(
             "pets/deepseek.json",
             PetProfileCatalog.resolveSelectedConfigPath("pets/deleted.json", catalog),

@@ -3,7 +3,6 @@ package com.sprixel.spatialpet.pet.scene
 import com.pico.spatial.ui.foundation.layout.IntSize3D
 import com.pico.spatial.ui.geometry.Offset3D
 import com.sprixel.spatialpet.pet.locomotion.SpatialVec3
-import com.sprixel.spatialpet.pet.state.PetState
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.runBlocking
@@ -18,43 +17,48 @@ class PetSceneGlueTest {
     @Test
     fun routesTapsAndGrabPhasesInOrderToTheSameEntity() {
         val calls = mutableListOf<Pair<String, Any>>()
-        val routes = PetGestureRoutes<String>(
-            requestState = { entity, state -> calls.add(entity to state) },
-            begin = { calls.add(it to "begin") },
+        val routes = PetGestureRoutes<Int, String>(
+            resolve = { if (it == 1) "pet" else null },
+            onTouch = { character, count -> calls.add(character to count) },
+            start = { calls.add(it to "begin") },
             move = { entity, delta -> calls.add(entity to delta) },
             end = { calls.add(it to "end") },
         )
         val delta = SpatialVec3(0.01f, -0.02f, 0.03f)
-        routes.touch("pet", 1)
-        routes.touch("pet", 2)
-        routes.touch("pet", 3)
-        routes.grabStart("pet")
-        routes.grabMove("pet", delta)
-        routes.grabEnd("pet")
+        routes.touch(1, 1)
+        routes.touch(1, 2)
+        routes.touch(1, 3)
+        routes.grabStart(1)
+        routes.grabMove(1, delta)
+        routes.grabEnd(1)
 
         assertEquals(
-            listOf(PetState.HAPPY, PetState.HAPPY, PetState.HAPPY, "begin", PetState.HELD, delta, "end", PetState.IDLE)
-                .map { "pet" to it },
+            listOf(1, 2, 3, "begin", delta, "end").map { "pet" to it },
             calls,
         )
     }
 
     @Test
-    fun routesGrabStartAndEndToCustomHoldHandlers() {
+    fun routesGrabOnlyToTheCurrentCharacterForTheHitEntity() {
         val calls = mutableListOf<String>()
-        val routes = PetGestureRoutes<String>(
-            requestState = { entity, state -> calls.add("state:$entity:$state") },
-            begin = { calls.add("begin:$it") },
-            move = { _, _ -> },
-            end = { calls.add("end:$it") },
-            beginHold = { calls.add("beginHold:$it") },
-            releaseHold = { calls.add("releaseHold:$it") },
+        val active = mutableMapOf(1 to "first", 2 to "second")
+        val routes = PetGestureRoutes(
+            resolve = active::get,
+            onTouch = { character, _ -> calls.add("touch:$character") },
+            start = { calls.add("beginHold:$it") },
+            move = { character, _ -> calls.add("move:$character") },
+            end = { calls.add("releaseHold:$it") },
         )
-        routes.grabStart("pet")
-        routes.grabEnd("pet")
+        routes.grabStart(1)
+        routes.grabStart(2)
+        active.remove(1)
+        routes.touch(1, 1)
+        routes.grabMove(1, SpatialVec3.ZERO)
+        routes.grabEnd(1)
+        routes.grabEnd(2)
 
         assertEquals(
-            listOf("begin:pet", "beginHold:pet", "end:pet", "releaseHold:pet"),
+            listOf("beginHold:first", "beginHold:second", "releaseHold:second"),
             calls,
         )
     }
@@ -130,25 +134,27 @@ class PetSceneGlueTest {
     )
 
     @Test
-    fun selectsOneAuthoredPetAndLeavesOtherEntitiesAndMissingComponentsAlone() {
-        val agent = "AgentStateComponent"
-        val interaction = "InteractionComponent"
+    fun selectsOnlyTheUniqueAuthoredAnchorWithAllThreeComponents() {
+        val templates = setOf("AgentStateComponent", "InteractionComponent", "LocomotionComponent")
         val collision = "CollisionComponent"
-        val proxy = FakeSceneNode("Anchor_PetProxy", setOf(agent, interaction))
+        val proxy = FakeSceneNode("Anchor_PetProxy", templates)
         val cube = FakeSceneNode("Cube", setOf(collision))
         val cylinder = FakeSceneNode("Cylinder", setOf(collision))
         val plane = FakeSceneNode("SM_Plane", setOf(collision), listOf(cube, cylinder))
-        val duplicateName = FakeSceneNode("Anchor_PetProxy", setOf(interaction))
+        val unrelated = FakeSceneNode("Other", templates)
         val root = FakeSceneNode("Default", children = listOf(
-            FakeSceneNode("Root", children = listOf(plane, proxy, duplicateName)),
+            FakeSceneNode("Root", children = listOf(plane, proxy, unrelated)),
         ))
 
         val authored = walkEditorScene(root) { it.children }.toList()
-        val proxies = findEditorPetProxies(authored) { agent in it.components }
+        val hasTemplates = { entity: FakeSceneNode -> entity.components.containsAll(templates) }
+        val anchor = findCharacterAnchor(authored, FakeSceneNode::name, hasTemplates)
 
-        assertEquals(listOf(proxy), proxies)
-        assertEquals(setOf(agent, interaction), proxies.single().components)
+        assertEquals(proxy, anchor)
+        assertEquals(templates, anchor?.components)
         assertEquals(listOf(plane, cube, cylinder), authored.filter { collision in it.components })
-        assertTrue(findEditorPetProxies(listOf(duplicateName, cube)) { agent in it.components }.isEmpty())
+        val incomplete = proxy.copy(components = setOf("AgentStateComponent"))
+        assertNull(findCharacterAnchor(listOf(incomplete, unrelated), FakeSceneNode::name, hasTemplates))
+        assertNull(findCharacterAnchor(listOf(proxy, incomplete), FakeSceneNode::name, hasTemplates))
     }
 }

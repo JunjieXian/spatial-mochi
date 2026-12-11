@@ -211,7 +211,7 @@ internal const val HEAD_BUBBLE_PANEL_WIDTH_DP = 200f
 internal const val HEAD_BUBBLE_PANEL_HEIGHT_DP = 88f
 
 @Composable
-fun PetHeadBubble(uiState: PetBubbleUiState) {
+fun PetHeadBubble(uiState: PetBubbleUiState, index: Int) {
     // Fill the fixed AttachmentPanelComponent surface and reserve top/side headroom for bounce/shake.
     Box(
         modifier =
@@ -241,13 +241,16 @@ fun PetHeadBubble(uiState: PetBubbleUiState) {
                         animationSpec = tween(durationMillis = 150),
                     ),
         ) {
-            PetHeadBubbleCard(uiState = uiState)
+            PetHeadBubbleCard(uiState = uiState, index = index)
+        }
+        if (!uiState.visible && index > 0) {
+            PetBubbleIndexBadge(index)
         }
     }
 }
 
 @Composable
-private fun PetHeadBubbleCard(uiState: PetBubbleUiState) {
+private fun PetHeadBubbleCard(uiState: PetBubbleUiState, index: Int) {
     val accentColor = resolveAccentColor(uiState.accent)
     val surfaceColor = PicoTheme.colorScheme.fillPrimary.copy(alpha = 0.92f)
     val borderColor =
@@ -321,6 +324,7 @@ private fun PetHeadBubbleCard(uiState: PetBubbleUiState) {
                     horizontalArrangement = Arrangement.spacedBy(5.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
+                    if (index > 0) PetBubbleIndexBadge(index)
                     PetBubbleStateBadge(
                         emoji = emoji,
                         motion = uiState.motion,
@@ -356,6 +360,20 @@ private fun PetHeadBubbleCard(uiState: PetBubbleUiState) {
             borderColor = borderColor,
         )
     }
+}
+
+@Composable
+private fun PetBubbleIndexBadge(index: Int) {
+    Text(
+        text = "#$index",
+        modifier = Modifier
+            .clip(CircleShape)
+            .background(PicoTheme.colorScheme.fillPrimary.copy(alpha = 0.92f))
+            .padding(horizontal = 5.dp, vertical = 2.dp),
+        style = PicoTheme.typography.labelMedium,
+        color = PicoTheme.colorScheme.labelPrimaryLight,
+        maxLines = 1,
+    )
 }
 
 @Composable

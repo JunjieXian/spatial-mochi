@@ -1,5 +1,6 @@
 package com.sprixel.spatialpet.pet.config
 
+import com.sprixel.spatialpet.pet.character.DeepseekAnimations
 import com.sprixel.spatialpet.pet.state.PetState
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -9,7 +10,7 @@ import java.io.File
 
 class PetProfileConfigTest {
     @Test
-    fun parseDeepseekAssetJson_matchesExpectedFieldsAndAllNineStandardClips() {
+    fun parseDeepseekAssetJson_matchesCommonAndDeepseekClips() {
         val candidatePaths =
             listOf(
                 File("src/main/assets/pets/deepseek.json"),
@@ -30,6 +31,8 @@ class PetProfileConfigTest {
         assertEquals(0.10f, config.targetHeightMeters, 1e-6f)
         assertEquals("Idle", config.defaultAnimation)
         assertEquals("dsh", config.defaultHarnessTool)
+        assertEquals("icons/deepseek_avatar.png", config.iconPath)
+        assertEquals(PetState.HARNESS_STATES + PetState.HELD, config.commonAnimations.keys)
         assertEquals("Idle", config.resolveAnimationClip(PetState.IDLE))
         assertEquals("Thinking", config.resolveAnimationClip(PetState.THINKING))
         assertEquals("Working", config.resolveAnimationClip(PetState.WORKING))
@@ -37,8 +40,9 @@ class PetProfileConfigTest {
         assertEquals("Done", config.resolveAnimationClip(PetState.DONE))
         assertEquals("Error", config.resolveAnimationClip(PetState.ERROR))
         assertEquals("Held", config.resolveAnimationClip(PetState.HELD))
-        assertEquals("Happy", config.resolveAnimationClip(PetState.HAPPY))
-        assertEquals("Sleepy", config.resolveAnimationClip(PetState.SLEEPY))
+        assertEquals("Idle", config.resolveAnimationClip(PetState.HAPPY))
+        assertEquals("Idle", config.resolveAnimationClip(PetState.SLEEPY))
+        assertEquals(DeepseekAnimations("Happy", "Sleepy"), DeepseekAnimations.from(config.customConfig))
     }
 
     @Test
@@ -51,11 +55,18 @@ class PetProfileConfigTest {
               "glbPath": "models/custom.glb",
               "targetHeightMeters": 0.15,
               "defaultAnimation": "RestLoop",
-              "animations": {
+              "commonAnimations": {
                 "IDLE": "IdleCustom",
                 "done": "",
-                "HAPPY": "   ",
-                "THINKING": "ThinkNod"
+                "error": null,
+                "HAPPY": "UnsupportedInCommon",
+                "sleepy": "UnsupportedInCommon",
+                "THINKING": "ThinkNod",
+                "invented": "UnsupportedInCommon"
+              },
+              "customConfig": {
+                "extendAnimations": { "happy": "   ", "sleepy": 42 },
+                "nested": { "keep": [true, 1, null] }
               }
             }
             """.trimIndent()
@@ -70,6 +81,12 @@ class PetProfileConfigTest {
         assertEquals("RestLoop", config.resolveAnimationClip(PetState.SLEEPY))
         assertEquals("RestLoop", config.resolveAnimationClip(PetState.HELD))
         assertEquals("", config.defaultHarnessTool)
+        assertEquals(setOf(PetState.IDLE, PetState.DONE, PetState.ERROR, PetState.THINKING), config.commonAnimations.keys)
+        val raw = requireNotNull(config.customConfig).getJSONObject("nested").getJSONArray("keep")
+        assertTrue(raw.getBoolean(0))
+        assertEquals(1, raw.getInt(1))
+        assertTrue(raw.isNull(2))
+        assertEquals(DeepseekAnimations(null, null), DeepseekAnimations.from(config.customConfig))
     }
 
     @Test
