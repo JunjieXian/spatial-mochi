@@ -258,7 +258,7 @@ private fun CharacterStatusChip(character: CharacterRuntimeInfo) {
     StatusBadgePill(
         dotColor = accentColor,
         label = appString(label),
-        leadingContent = { CharacterAvatar(character.iconPath, character.index, 26.dp) },
+        leadingContent = { HarnessLogo(character.harnessTool, 26.dp) },
     )
 }
 

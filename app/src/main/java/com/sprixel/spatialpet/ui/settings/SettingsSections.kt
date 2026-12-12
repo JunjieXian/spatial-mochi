@@ -50,6 +50,10 @@ import com.pico.spatial.ui.design.Text
 import com.pico.spatial.ui.design.TextField
 import com.pico.spatial.ui.design.icons.PicoIcons
 import com.pico.spatial.ui.design.icons.outlined.ArrowDown
+import com.pico.spatial.ui.design.icons.outlined.ArrowRight
+import com.pico.spatial.ui.design.icons.outlined.Delete
+import com.pico.spatial.ui.design.icons.outlined.Plus
+import com.sprixel.spatialpet.ui.HarnessLogo
 import com.pico.spatial.ui.design.icons.outlined.ArrowOutsideUp
 import com.pico.spatial.ui.design.icons.outlined.ArrowUp
 import com.pico.spatial.ui.design.icons.outlined.Check
@@ -85,9 +89,7 @@ internal fun CharacterListSection(
     characters: List<CharacterSlot>,
     runtime: List<CharacterRuntimeInfo>,
     onOpenAddCharacter: () -> Unit,
-    onRemoveCharacter: (String) -> Unit,
-    onSetCharacterHarness: (instanceId: String, toolId: String) -> Unit,
-    onRetryLoad: () -> Unit,
+    onOpenCharacter: (String) -> Unit,
 ) {
     val profilesByPath = remember(availablePets) { availablePets.associateBy { it.configPath } }
     val runtimeById = remember(runtime) { runtime.associateBy { it.instanceId } }
@@ -108,7 +110,8 @@ internal fun CharacterListSection(
             size = ButtonDefaults.Small,
             enabled = !atCapacity && availablePets.isNotEmpty(),
         ) {
-            Text(appString(R.string.settings_character_add))
+            Icon(PicoIcons.Outlined.Plus, contentDescription = null, modifier = Modifier.size(18.dp))
+            Text(appString(R.string.settings_character_add), modifier = Modifier.padding(start = 6.dp))
         }
     }
 
@@ -129,21 +132,91 @@ internal fun CharacterListSection(
     }
     characters.forEachIndexed { offset, slot ->
         key(slot.instanceId) {
-            CharacterSettingsCard(
+            CharacterSummary(
                 profile = profilesByPath[slot.configPath],
                 runtime = runtimeById[slot.instanceId],
                 character = slot,
                 index = offset + 1,
-                onRemove = { onRemoveCharacter(slot.instanceId) },
-                onSetHarness = { onSetCharacterHarness(slot.instanceId, it) },
-                onRetryLoad = onRetryLoad,
+                onOpen = { onOpenCharacter(slot.instanceId) },
             )
         }
     }
 }
 
 @Composable
-private fun CharacterSettingsCard(
+private fun CharacterSummary(
+    profile: PetCatalogEntry?,
+    runtime: CharacterRuntimeInfo?,
+    character: CharacterSlot,
+    index: Int,
+    onOpen: (() -> Unit)? = null,
+) {
+    val loadState = runtime?.loadState ?: PetModelLoadState.LOADING
+    val status = when (loadState) {
+        PetModelLoadState.LOADING -> R.string.pet_load_loading
+        PetModelLoadState.READY -> R.string.settings_character_ready
+        PetModelLoadState.FAILED -> R.string.pet_load_failed
+    }
+    val tool = runtime?.harnessTool ?: character.harnessTool
+    val toolName = HarnessToolOption.displayNameForToolId(tool)
+    Row(
+        modifier = Modifier.fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .background(PicoTheme.colorScheme.fillTertiary)
+            .then(if (onOpen != null) Modifier.clickable(onClick = onOpen) else Modifier)
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        CharacterAvatar(
+            runtime?.iconPath ?: profile?.profile?.iconPath.orEmpty(),
+            if (onOpen == null) 64.dp else 44.dp,
+        )
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            val name = runtime?.displayName ?: profile?.profile?.name
+                ?: appString(R.string.settings_character_unknown)
+            Text(
+                text = "$name  #$index",
+                style = PicoTheme.typography.titleSmall,
+                color = PicoTheme.colorScheme.labelPrimary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = toolName.ifBlank { appString(R.string.settings_pet_harness_unselected) },
+                style = PicoTheme.typography.bodySmall,
+                color = PicoTheme.colorScheme.labelSecondary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        val statusColor = when (loadState) {
+            PetModelLoadState.LOADING -> PicoTheme.colorScheme.labelSecondary
+            PetModelLoadState.READY -> PicoTheme.colorScheme.passable
+            PetModelLoadState.FAILED -> PicoTheme.colorScheme.error
+        }
+        Row(
+            modifier = Modifier.clip(CircleShape).background(statusColor.copy(alpha = 0.12f))
+                .padding(horizontal = 10.dp, vertical = 5.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Box(Modifier.size(7.dp).background(statusColor, CircleShape))
+            Text(appString(status), style = PicoTheme.typography.bodySmall, color = PicoTheme.colorScheme.labelPrimary)
+        }
+        if (onOpen != null) {
+            Icon(
+                imageVector = PicoIcons.Outlined.ArrowRight,
+                contentDescription = null,
+                tint = PicoTheme.colorScheme.labelSecondary,
+                modifier = Modifier.size(18.dp),
+            )
+        }
+    }
+}
+
+@Composable
+internal fun CharacterDetailSection(
     profile: PetCatalogEntry?,
     runtime: CharacterRuntimeInfo?,
     character: CharacterSlot,
@@ -152,54 +225,45 @@ private fun CharacterSettingsCard(
     onSetHarness: (String) -> Unit,
     onRetryLoad: () -> Unit,
 ) {
-    val loadState = runtime?.loadState ?: PetModelLoadState.LOADING
-    val status = when (loadState) {
-        PetModelLoadState.LOADING -> R.string.pet_load_loading
-        PetModelLoadState.READY -> R.string.settings_character_ready
-        PetModelLoadState.FAILED -> R.string.pet_load_failed
+    var confirming by remember(character.instanceId) { mutableStateOf(false) }
+    CharacterSummary(profile, runtime, character, index)
+    if (runtime?.loadState == PetModelLoadState.FAILED) {
+        Button(onClick = onRetryLoad, size = ButtonDefaults.Small) {
+            Text(appString(R.string.settings_character_retry))
+        }
     }
-    Column(
-        modifier = Modifier.fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
-            .background(PicoTheme.colorScheme.fillTertiary)
-            .padding(12.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            CharacterAvatar(runtime?.iconPath ?: profile?.profile?.iconPath.orEmpty(), index, 40.dp)
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = runtime?.displayName ?: profile?.profile?.name
-                        ?: appString(R.string.settings_character_unknown),
-                    style = PicoTheme.typography.titleSmall,
-                    color = PicoTheme.colorScheme.labelPrimary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Text(
-                    text = appString(status),
-                    style = PicoTheme.typography.bodySmall,
-                    color = if (loadState == PetModelLoadState.FAILED) PicoTheme.colorScheme.error
-                        else PicoTheme.colorScheme.labelSecondary,
-                )
-            }
-            if (loadState == PetModelLoadState.FAILED) {
-                Button(onClick = onRetryLoad, size = ButtonDefaults.Small) {
-                    Text(appString(R.string.settings_character_retry))
-                }
-            }
-            Button(onClick = onRemove, size = ButtonDefaults.Small) {
-                Text(appString(R.string.settings_character_remove))
+    Text(
+        appString(R.string.settings_character_tool),
+        modifier = Modifier.padding(top = 6.dp),
+        style = PicoTheme.typography.titleSmall,
+        color = PicoTheme.colorScheme.labelPrimary,
+    )
+    HarnessToolDropdownSection(
+        selectionKey = character.instanceId,
+        selectedHarnessTool = character.harnessTool,
+        onSelectHarnessTool = {
+            confirming = false
+            onSetHarness(it)
+        },
+    )
+    HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        if (confirming) {
+            Button(onClick = { confirming = false }, modifier = Modifier.weight(1f)) {
+                Text(appString(R.string.settings_character_cancel))
             }
         }
-        HarnessToolDropdownSection(
-            selectionKey = character.instanceId,
-            selectedHarnessTool = character.harnessTool,
-            onSelectHarnessTool = onSetHarness,
-        )
+        Button(
+            onClick = { if (confirming) onRemove() else confirming = true },
+            modifier = Modifier.weight(1f),
+            colors = ButtonDefaults.buttonColors(PicoTheme.colorScheme.error, PicoTheme.colorScheme.labelPrimaryLight),
+        ) {
+            Icon(PicoIcons.Outlined.Delete, contentDescription = null, modifier = Modifier.size(20.dp))
+            Text(
+                appString(if (confirming) R.string.settings_character_confirm_remove else R.string.settings_character_remove),
+                modifier = Modifier.padding(start = 8.dp),
+            )
+        }
     }
 }
 
@@ -233,6 +297,7 @@ internal fun AddCharacterSection(
                     else PicoTheme.colorScheme.fillTertiary,
                 headlineColor = PicoTheme.colorScheme.labelPrimary,
             ),
+            leadingContent = { CharacterAvatar(entry.profile.iconPath, 40.dp) },
             headlineContent = {
                 Text(text = entry.profile.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
             },
@@ -260,7 +325,8 @@ internal fun AddCharacterSection(
             size = ButtonDefaults.Small,
             enabled = canAddCharacter,
         ) {
-            Text(appString(R.string.settings_character_add))
+            Icon(PicoIcons.Outlined.Plus, contentDescription = null, modifier = Modifier.size(18.dp))
+            Text(appString(R.string.settings_character_add), modifier = Modifier.padding(start = 6.dp))
         }
     }
     if (!canAddCharacter) {
@@ -303,6 +369,7 @@ private fun HarnessToolDropdownSection(
                     leadingColor = PicoTheme.colorScheme.labelPrimary,
                     trailingColor = PicoTheme.colorScheme.labelPrimary,
                 ),
+            leadingContent = { HarnessLogo(selectedHarnessTool, 26.dp) },
             headlineContent = {
                 Text(
                     text = label,

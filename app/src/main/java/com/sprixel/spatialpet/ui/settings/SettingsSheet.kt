@@ -90,6 +90,14 @@ internal fun SettingsSheet(
     var selectedTab by remember { mutableStateOf(SettingsTab.PET) }
     var isAddingCharacter by remember { mutableStateOf(false) }
 
+    var detailId by remember { mutableStateOf<String?>(null) }
+    val detail = characters.firstOrNull { it.instanceId == detailId }
+    val inSubpage = isAddingCharacter || detail != null
+    fun showList() {
+        detailId = null
+        isAddingCharacter = false
+    }
+
     LaunchedEffect(selectedTab) {
         if (selectedTab == SettingsTab.CONNECTION && !isScanningLan && !hasScannedLan) {
             onStartLanScan()
@@ -100,8 +108,8 @@ internal fun SettingsSheet(
         modifier = Modifier.width(600.dp),
         properties = DialogProperties(dismissOnBackPress = true, dismissOnClickOutside = false),
         onDismissRequest = {
-            if (isAddingCharacter) {
-                isAddingCharacter = false
+            if (inSubpage) {
+                showList()
             } else {
                 onDismiss()
             }
@@ -110,10 +118,10 @@ internal fun SettingsSheet(
         contentPadding = PaddingValues(start = 28.dp, top = 0.dp, end = 28.dp, bottom = 24.dp),
         contentSpace = 16.dp,
         leadingAction = {
-            if (isAddingCharacter) {
+            if (inSubpage) {
                 SheetHeaderBackButton(
                     contentDescription = appString(R.string.settings_back_cd),
-                    onClick = { isAddingCharacter = false },
+                    onClick = ::showList,
                 )
             } else {
                 SheetHeaderCloseButton(
@@ -123,7 +131,7 @@ internal fun SettingsSheet(
             }
         },
         trailingAction =
-            if (isAddingCharacter) {
+            if (inSubpage) {
                 {
                     SheetHeaderCloseButton(
                         contentDescription = appString(R.string.settings_close_cd),
@@ -135,14 +143,20 @@ internal fun SettingsSheet(
             },
         title = {
             Text(
-                text = appString(if (isAddingCharacter) R.string.settings_character_add else R.string.settings_title),
+                text = appString(
+                    when {
+                        isAddingCharacter -> R.string.settings_character_add
+                        detail != null -> R.string.settings_character_details
+                        else -> R.string.settings_title
+                    },
+                ),
                 fontWeight = FontWeight.Bold,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
         },
     ) {
-        if (!isAddingCharacter) {
+        if (!inSubpage) {
             val segmentSize = SegmentControlDefaults.Regular
             SegmentControl(
                 modifier =
@@ -195,7 +209,7 @@ internal fun SettingsSheet(
         }
 
         val scrollState = rememberScrollState()
-        LaunchedEffect(isAddingCharacter) { scrollState.scrollTo(0) }
+        LaunchedEffect(isAddingCharacter, detailId, selectedTab) { scrollState.scrollTo(0) }
         Column(
             modifier = Modifier.fillMaxWidth()
                 .heightIn(min = 320.dp, max = 440.dp)
@@ -211,6 +225,19 @@ internal fun SettingsSheet(
                         isAddingCharacter = false
                     },
                 )
+            } else if (detail != null) {
+                CharacterDetailSection(
+                    profile = availablePets.firstOrNull { it.configPath == detail.configPath },
+                    runtime = runtime.firstOrNull { it.instanceId == detail.instanceId },
+                    character = detail,
+                    index = characters.indexOf(detail) + 1,
+                    onRemove = {
+                        onRemoveCharacter(detail.instanceId)
+                        showList()
+                    },
+                    onSetHarness = { onSetCharacterHarness(detail.instanceId, it) },
+                    onRetryLoad = onRetryLoad,
+                )
             } else {
                 when (selectedTab) {
                     SettingsTab.PET ->
@@ -219,9 +246,7 @@ internal fun SettingsSheet(
                             characters = characters,
                             runtime = runtime,
                             onOpenAddCharacter = { isAddingCharacter = true },
-                            onRemoveCharacter = onRemoveCharacter,
-                            onSetCharacterHarness = onSetCharacterHarness,
-                            onRetryLoad = onRetryLoad,
+                            onOpenCharacter = { detailId = it },
                         )
                     SettingsTab.CONNECTION ->
                         ConnectionSettingsSection(

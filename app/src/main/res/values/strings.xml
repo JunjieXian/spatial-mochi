@@ -40,7 +40,11 @@
     <string name="toolbar_characters_empty">No characters</string>
     <string name="settings_characters_empty">No characters yet. Select Add character to get started.</string>
     <string name="settings_character_add">Add character</string>
-    <string name="settings_character_remove">Remove</string>
+    <string name="settings_character_details">Character details</string>
+    <string name="settings_character_remove">Remove character</string>
+    <string name="settings_character_confirm_remove">Confirm removal</string>
+    <string name="settings_character_cancel">Cancel</string>
+    <string name="settings_character_tool">Connected tool</string>
     <string name="settings_character_type">Character type</string>
     <string name="settings_character_limit">Up to %1$d characters</string>
     <string name="settings_character_ready">Ready</string>

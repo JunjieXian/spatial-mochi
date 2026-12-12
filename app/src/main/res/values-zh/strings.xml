@@ -40,7 +40,11 @@
     <string name="toolbar_characters_empty">暂无角色</string>
     <string name="settings_characters_empty">当前没有角色。请选择「添加角色」。</string>
     <string name="settings_character_add">添加角色</string>
-    <string name="settings_character_remove">移除</string>
+    <string name="settings_character_details">角色详情</string>
+    <string name="settings_character_remove">移除角色</string>
+    <string name="settings_character_confirm_remove">确认移除</string>
+    <string name="settings_character_cancel">取消</string>
+    <string name="settings_character_tool">对接工具</string>
     <string name="settings_character_type">角色类型</string>
     <string name="settings_character_limit">最多 %1$d 个角色</string>
     <string name="settings_character_ready">已就绪</string>
