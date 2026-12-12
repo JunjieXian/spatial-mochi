@@ -121,7 +121,8 @@ internal abstract class CharacterBase(
             root.setName("Character_${slot.instanceId}")
             root.components.set(TransformComponent())
             root.components.set(agentComponent)
-            root.components.set(scene.interactionTemplate.clone())
+            // clone() returns Component. Register the concrete type used by InteractionHandler.
+            root.components.set(scene.interactionTemplate.clone() as InteractionComponent)
             root.components.set(locomotion)
             return root
         } catch (error: Throwable) {
