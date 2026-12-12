@@ -42,11 +42,45 @@ class CharacterPlacementTest {
             CharacterFootprint(SpatialVec3(0.38f, 0f, 0f), 0.05f),
         )
         val target = requireNotNull(findCharacterAvoidanceTarget(character, blockers, bounds))
-        assertEquals(origin.x, target.x, 0f)
+        assertEquals(0.33f, target.x, 1e-5f)
         assertEquals(origin.y, target.y, 0f)
-        assertEquals(0.102f, kotlin.math.abs(target.z), 1e-6f)
+        assertEquals(0.1001f, target.distanceXZ(blockers.first().position), 1e-5f)
         assertTrue(blockers.none { CharacterFootprint(target, 0.05f).overlaps(it) })
         assertNull(findCharacterAvoidanceTarget(CharacterFootprint(target, 0.05f), blockers, bounds))
+    }
+
+    @Test
+    fun touchingOrDiagonallySeparatedCharactersStayPut() {
+        val blocker = listOf(CharacterFootprint(SpatialVec3.ZERO, 0.05f))
+        for (position in listOf(SpatialVec3(x = 0.1f), SpatialVec3(x = 0.075f, z = 0.075f))) {
+            assertNull(findCharacterAvoidanceTarget(CharacterFootprint(position, 0.05f), blocker, bounds))
+        }
+    }
+
+    @Test
+    fun shallowOverlapOnlyMovesByPenetrationAndTolerance() {
+        val pet = CharacterFootprint(SpatialVec3(x = 0.057f, z = 0.076f), 0.06f)
+        val blocker = CharacterFootprint(SpatialVec3.ZERO, 0.04f)
+        val target = requireNotNull(findCharacterAvoidanceTarget(pet, listOf(blocker), bounds))
+        assertEquals(0.0051f, pet.position.distanceXZ(target), 1e-5f)
+        assertFalse(pet.copy(position = target).overlaps(blocker))
+    }
+
+    @Test
+    fun fivePetsAtOnePointSeparateWithoutReusingAnOccupiedDestination() {
+        val radius = 0.04325912f
+        val origin = CharacterFootprint(SpatialVec3.ZERO, radius)
+        val pets = MutableList(5) { origin }
+        for (index in 1 until pets.size) {
+            val others = pets.filterIndexed { i, _ -> i != index }
+            val target = requireNotNull(findCharacterAvoidanceTarget(pets[index], others, bounds))
+            pets[index] = origin.copy(position = target)
+            assertFalse(others.any(pets[index]::overlaps))
+            assertEquals(2f * radius, target.distanceXZ(origin.position), 0.00011f)
+        }
+        pets.forEachIndexed { i, pet ->
+            assertNull(findCharacterAvoidanceTarget(pet, pets.filterIndexed { j, _ -> i != j }, bounds))
+        }
     }
 
     @Test

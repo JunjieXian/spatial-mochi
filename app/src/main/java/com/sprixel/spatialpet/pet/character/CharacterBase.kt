@@ -47,7 +47,6 @@ import com.sprixel.spatialpet.ui.HEAD_BUBBLE_PANEL_WIDTH_DP
 import com.sprixel.spatialpet.ui.PetHeadBubble
 import com.sprixel.spatialpet.ui.resolvePetBubbleUiState
 import kotlin.math.abs
-import kotlin.math.hypot
 import kotlin.math.roundToInt
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -177,7 +176,7 @@ internal abstract class CharacterBase(
         }
         try {
             val pose = chooseCharacterSpawnPose(
-                slot.pose, scene.anchorPose, nextBounds, hypot(size.x, size.z), occupied(this),
+                slot.pose, scene.anchorPose, nextBounds, maxOf(size.x, size.z), occupied(this),
             )
             checkNotNull(entity.components[TransformComponent::class.java]).apply {
                 setPosition(Vector3(pose.x, pose.y, pose.z))
@@ -284,7 +283,7 @@ internal abstract class CharacterBase(
 
     fun footprint(position: SpatialVec3): CharacterFootprint {
         val size = checkNotNull(extents)
-        return CharacterFootprint(position, hypot(size.x, size.z))
+        return CharacterFootprint(position, maxOf(size.x, size.z))
     }
 
     fun reportPose(onPoseChanged: (String, CharacterPose) -> Unit) {
@@ -353,7 +352,7 @@ internal abstract class CharacterBase(
                 height = height,
                 alignment = AttachmentPanelComponent.Alignment.BOTTOM_CENTER,
             ).content(scene.compositionContext) {
-                PetHeadBubble(uiState = resolvePetBubbleUiState(status), index = index)
+                PetHeadBubble(uiState = resolvePetBubbleUiState(status))
             }
             panel.components.set(attachment)
             check(entity.addChild(panel)) { "Could not attach bubble for $instanceId." }

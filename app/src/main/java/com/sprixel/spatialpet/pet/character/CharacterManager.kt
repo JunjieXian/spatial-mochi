@@ -183,8 +183,8 @@ internal class CharacterManager(
             val footprint = footprints.getValue(id)
             val overlapsEarlier = orderedIds.take(index).any { footprint.overlaps(footprints.getValue(it)) }
             if (!overlapsEarlier) continue
-            val others = footprints.filterKeys { it != id }.values.toList()
-            val destination = findCharacterAvoidanceTarget(footprint, others, bounds) ?: continue
+            // Only settled pairs trigger a walk, but a turning pet still occupies its destination.
+            val destination = findCharacterAvoidanceTarget(footprint, occupied(character), bounds) ?: continue
             character.moveTo(destination)
             return
         }

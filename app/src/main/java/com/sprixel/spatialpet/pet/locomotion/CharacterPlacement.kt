@@ -3,24 +3,22 @@ package com.sprixel.spatialpet.pet.locomotion
 import com.sprixel.spatialpet.settings.CharacterPose
 import kotlin.math.abs
 import kotlin.math.hypot
+import kotlin.math.sqrt
 import kotlin.random.Random
 
-private const val SEPARATION_METERS = 0.002f
+private const val SEPARATION_METERS = 0.0001f
 
-/** Axis-aligned horizontal envelope that also contains the model as it turns. */
-internal data class CharacterFootprint(val position: SpatialVec3, val halfExtent: Float) {
-    fun overlaps(other: CharacterFootprint): Boolean {
-        val clearance = halfExtent + other.halfExtent
-        return abs(position.x - other.position.x) < clearance &&
-            abs(position.z - other.position.z) < clearance
-    }
+/** Circular horizontal footprint. Touching edges are allowed. */
+internal data class CharacterFootprint(val position: SpatialVec3, val radius: Float) {
+    fun overlaps(other: CharacterFootprint): Boolean =
+        position.distanceXZ(other.position) < radius + other.radius
 }
 
 internal fun chooseCharacterSpawnPose(
     saved: CharacterPose?,
     anchor: CharacterPose,
     bounds: PetVolumeBounds,
-    halfExtent: Float,
+    footprintRadius: Float,
     occupied: List<CharacterFootprint>,
     random: Random = Random.Default,
 ): CharacterPose {
@@ -37,11 +35,11 @@ internal fun chooseCharacterSpawnPose(
             z = random.nextFloat() * (2f * radius) - radius,
         )
         val position = PetLocomotionMath.clampToBounds(candidate, bounds)
-        if (occupied.none { CharacterFootprint(position, halfExtent).overlaps(it) }) {
+        if (occupied.none { CharacterFootprint(position, footprintRadius).overlaps(it) }) {
             return position.toPose(anchor.yawDegrees)
         }
     }
-    val position = nearestClearPosition(CharacterFootprint(origin, halfExtent), occupied, bounds) ?: origin
+    val position = nearestClearPosition(CharacterFootprint(origin, footprintRadius), occupied, bounds) ?: origin
     return position.toPose(anchor.yawDegrees)
 }
 
@@ -60,28 +58,57 @@ private fun nearestClearPosition(
     bounds: PetVolumeBounds,
 ): SpatialVec3? {
     val origin = character.position
-    val xs = mutableListOf(origin.x, bounds.minX, bounds.maxX)
-    val zs = mutableListOf(origin.z, bounds.minZ, bounds.maxZ)
-    for (other in occupied) {
-        val clearance = character.halfExtent + other.halfExtent + SEPARATION_METERS
-        xs.add(other.position.x - clearance)
-        xs.add(other.position.x + clearance)
-        zs.add(other.position.z - clearance)
-        zs.add(other.position.z + clearance)
-    }
-
-    // A nearest free point lies at the current coordinate or on a blocker/volume edge on each axis.
     var best: SpatialVec3? = null
     var bestDistance = Float.POSITIVE_INFINITY
-    for (x in xs.filter { it in bounds.minX..bounds.maxX }) {
-        for (z in zs.filter { it in bounds.minZ..bounds.maxZ }) {
-            val candidate = SpatialVec3(x, origin.y, z)
-            val distance = origin.distanceXZ(candidate)
-            if (distance >= bestDistance) continue
-            val expanded = CharacterFootprint(candidate, character.halfExtent + SEPARATION_METERS / 2f)
-            if (occupied.any(expanded::overlaps)) continue
-            best = candidate
-            bestDistance = distance
+    fun consider(x: Float, z: Float) {
+        if (x !in bounds.minX..bounds.maxX || z !in bounds.minZ..bounds.maxZ) return
+        val point = SpatialVec3(x, origin.y, z)
+        val distance = origin.distanceXZ(point)
+        if (distance >= bestDistance || occupied.any(character.copy(position = point)::overlaps)) return
+        best = point
+        bestDistance = distance
+    }
+
+    // Test radial projections and intersections with walls and other clearance circles.
+    for ((i, other) in occupied.withIndex()) {
+        val center = other.position
+        val r = character.radius + other.radius + SEPARATION_METERS
+        val d = center.distanceXZ(origin)
+        if (d > 0f) {
+            consider(center.x + (origin.x - center.x) * r / d, center.z + (origin.z - center.z) * r / d)
+        } else {
+            consider(center.x + r, center.z)
+            consider(center.x - r, center.z)
+            consider(center.x, center.z + r)
+            consider(center.x, center.z - r)
+        }
+        for (x in listOf(bounds.minX, bounds.maxX)) {
+            val dx = x - center.x
+            if (abs(dx) > r) continue
+            val dz = sqrt(r * r - dx * dx)
+            consider(x, center.z + dz)
+            consider(x, center.z - dz)
+        }
+        for (z in listOf(bounds.minZ, bounds.maxZ)) {
+            val dz = z - center.z
+            if (abs(dz) > r) continue
+            val dx = sqrt(r * r - dz * dz)
+            consider(center.x + dx, z)
+            consider(center.x - dx, z)
+        }
+        for (j in 0 until i) {
+            val next = occupied[j]
+            val gap = center.distanceXZ(next.position)
+            val r2 = character.radius + next.radius + SEPARATION_METERS
+            if (gap == 0f || gap > r + r2 || gap < abs(r - r2)) continue
+            val along = (r * r - r2 * r2 + gap * gap) / (2f * gap)
+            val across = sqrt(maxOf(0f, r * r - along * along))
+            val dx = (next.position.x - center.x) / gap
+            val dz = (next.position.z - center.z) / gap
+            val x = center.x + along * dx
+            val z = center.z + along * dz
+            consider(x - across * dz, z + across * dx)
+            consider(x + across * dz, z - across * dx)
         }
     }
     return best
