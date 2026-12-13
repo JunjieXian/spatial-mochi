@@ -45,9 +45,11 @@
     <string name="settings_character_confirm_remove">Confirm removal</string>
     <string name="settings_character_cancel">Cancel</string>
     <string name="settings_character_tool">Connected tool</string>
-    <string name="settings_character_type">Character type</string>
+    <string name="settings_character_type">Choose a character</string>
+    <string name="settings_character_model_pending">Model unavailable</string>
+    <string name="settings_character_connect">Connect a tool</string>
+    <string name="settings_character_confirm_add">Add</string>
     <string name="settings_character_limit">Up to %1$d characters</string>
-    <string name="settings_character_ready">Ready</string>
     <string name="settings_character_unknown">Unknown character</string>
 
     <string name="settings_pet_section_title">Pets</string>

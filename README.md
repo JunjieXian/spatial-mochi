@@ -23,8 +23,9 @@ English | [简体中文](./docs/README.zh-CN.md)
 
 ## ✨ Highlights
 
-- **🦊 3D desktop pet and miniature scene.** A chibi-style pet lives in a simple miniature scene within a PICO OS 6 Shared Space Volumetric container. Big Fat Fish is currently the only character, with more in development. The floating capsule toolbar at the bottom hides automatically.
-- **🎭 Nine expressive states with smooth crossfades.** The pet animates six AI harness lifecycle states (`idle`, `thinking`, `working`, `waiting`, `done`, `error`) and three interaction states (`held`, `happy`, `sleepy`).
+- **🦊 3D desktop pets in a miniature scene.** Chibi-style pets share a miniature scene in a PICO OS 6 Shared Space Volumetric container. The floating toolbar at the bottom hides automatically.
+- **🐾 Multi-pets in one scene.** Assign each pet to an AI coding assistant and follow their activity side by side. You can add pet more than once.
+- **🎭 Nine expressive states with smooth crossfades.** The pet animates six AI harness lifecycle states (`idle`, `thinking`, `working`, `waiting`, `done`, `error`) and owning interaction states.
 - **💬 Animated overhead status bubble.** A bubble above the pet updates in real time with status icons (`💭`, `⚡`, `✋`, `✨`, `😵`, `💖`, `💤`), a short task summary, and animations such as bouncing dots while thinking, a spinning arc while working, a pulse while waiting, a shake on error, a bounce when happy, and a drifting icon when sleepy.
 - **🖐️ Spatial touch, pinch to grab, and gravity.** Tap the pet to trigger a `happy` reaction. Pinch and drag to pick it up (`held`), then let go and watch it fall naturally. The pet turns to face you when idle.
 - **📡 Automatic LAN discovery.** On the headset, open **Settings → Connection** and tap **Scan** to find the relay server on your computer. Discovery uses UDP broadcasts on port `8766`, with `/api/health` probes on the `/24` subnet and a priority check of `10.0.2.2` on the emulator. You can also enter an IP address or a `ws://` URL manually.
@@ -33,7 +34,7 @@ English | [简体中文](./docs/README.zh-CN.md)
 
 ## 🤖 Agent-First Setup (Recommended)
 
-Give **DeepSeek Harness**, **Claude Code**, or **Codex** the repository URL or the path to your local clone, along with the prompt below. Your agent handles setup without manual configuration edits or a browser-based debug console.
+Give **DeepSeek Harness**, **Claude Code**, **Codex**, or **Antigravity** the repository URL or the path to your local clone, along with the prompt below. Your agent handles setup without manual configuration edits or a browser-based debug console.
 
 > Please install Spatial Mochi by following [`https://github.com/JunjieXian/spatial-mochi/blob/main/relay-server/INSTALL_AGENT.md`](https://github.com/JunjieXian/spatial-mochi/blob/main/relay-server/INSTALL_AGENT.md), verify the setup with `doctor --probe` and `status`, and tell me how to connect my PICO headset.
 
@@ -53,10 +54,13 @@ cd relay-server
 npm install
 node ./bin/spatialpet-relay.mjs setup --dry-run  # Preview which tools will be checked and which settings will change
 node ./bin/spatialpet-relay.mjs setup            # Integrate local harnesses and create .spatialpet.bak backups
-node ./bin/spatialpet-relay.mjs start --daemon   # Start the background service (WS/HTTP on 8765, UDP discovery on 8766)
+node ./bin/spatialpet-relay.mjs service install  # Start now and at user login after reboot
+node ./bin/spatialpet-relay.mjs service status   # Check enabled, running and online
 node ./bin/spatialpet-relay.mjs doctor --probe   # Check Node.js, the ws dependency, service health, WebSocket, and hook routing
 node ./bin/spatialpet-relay.mjs status           # Show relay status, connected headsets, and the computer's LAN IPv4 address
 ```
+
+Keep the relay and Node in a stable location. The service runs after sign-in via Task Scheduler, launchd or systemd --user. If upgrading from a previous `start --daemon`, verify and stop that daemon first. Use a trusted LAN and reserve the computer's IP for automatic reconnect. Each character follows its selected `tool` ID, such as `dsh`, `codex`, `claude-code` or `antigravity`.
 
 ### Connect from Spatial Mochi
 
@@ -68,7 +72,7 @@ node ./bin/spatialpet-relay.mjs status           # Show relay status, connected 
 ```sh
 # Run from the relay-server/ directory
 node ./bin/spatialpet-relay.mjs status     # Show tool status, client connections, and the LAN IP address
-node ./bin/spatialpet-relay.mjs stop       # Stop the background relay service
+node ./bin/spatialpet-relay.mjs service uninstall  # Stop the service and remove automatic startup
 node ./bin/spatialpet-relay.mjs uninstall  # Safely remove the added hooks and plugins while preserving existing settings
 npm test                                 # Run the relay server's unit tests
 ```
@@ -76,9 +80,9 @@ npm test                                 # Run the relay server's unit tests
 <details>
 <summary>CLI options and environment variables</summary>
 
-- `setup [--tool auto|dsh|claude-code|codex|all] [--profile desktop] [--url http://127.0.0.1:8765] [--dry-run]`
+- `setup [--tool auto|dsh|claude-code|codex|antigravity|all] [--profile desktop] [--url http://127.0.0.1:8765] [--dry-run]`
 - `start [--daemon] [--port 8765] [--host 0.0.0.0]` supports the `HOST`, `PORT`, `SPATIALPET_DISCOVERY_PORT`, and `SPATIALPET_RELAY_HOME` environment variables.
-- `uninstall [--tool all|dsh|claude-code|codex] [--profile desktop] [--dry-run]`
+- `uninstall [--tool all|dsh|claude-code|codex|antigravity] [--profile desktop] [--dry-run]`
 - To simulate status updates manually, open the optional local console at `http://127.0.0.1:8765/debug`. The relay server README documents the full HTTP and WebSocket protocol. [Relay server README](./relay-server/README.md)
 
 </details>
@@ -87,4 +91,8 @@ npm test                                 # Run the relay server's unit tests
 
 ## 📄 License
 
-This project is open source under the **MIT License**.
+This project is open source under the [**MIT License**](./LICENSE).
+
+The chibi 3D characters and their personalities are based on unofficial, fan-made personifications of large language models from Chinese-speaking online communities. We adapted materials collected in the [shuaizenge/ai-girls](https://github.com/shuaizenge/ai-girls.git) repository and used AI to help create the character designs and skeletal animations.
+
+These character assets are intended only for open-source technical exchange and personal, noncommercial use. **The characters are unofficial. They neither represent the views of any AI provider nor serve as official mascots.**

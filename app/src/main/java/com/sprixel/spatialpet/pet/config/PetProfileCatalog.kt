@@ -9,6 +9,7 @@ import android.util.Log
 data class PetCatalogEntry(
     val configPath: String,
     val profile: PetProfileConfig,
+    val modelAvailable: Boolean = true,
 )
 
 /**
@@ -18,6 +19,13 @@ object PetProfileCatalog {
     const val PETS_ASSET_DIR: String = "pets"
     const val DEFAULT_PET_CONFIG_PATH: String = "pets/deepseek.json"
     private const val TAG: String = "PetProfileCatalog"
+
+    // Keep aliases resolvable for saved slots, but offer each character only once for new slots.
+    internal fun characterChoices(entries: List<PetCatalogEntry>): List<PetCatalogEntry> =
+        entries.groupBy { it.profile.id }.map { (id, profiles) ->
+            profiles.firstOrNull { it.configPath.substringAfterLast('/').equals("$id.json", ignoreCase = true) }
+                ?: profiles.first()
+        }
 
     /**
      * Finds a profile by its canonical asset path, without substituting another profile on a miss.
@@ -98,7 +106,15 @@ object PetProfileCatalog {
             onError = { configPath, error ->
                 Log.w(TAG, "Skipping malformed pet profile '$configPath'.", error)
             },
-        )
+        ).map { entry ->
+            val path = entry.profile.glbAssetUri().substringAfter("://").trimStart('/')
+            val available = try {
+                assets.open(path).use { it.read() != -1 }
+            } catch (_: java.io.IOException) {
+                false
+            }
+            entry.copy(modelAvailable = available)
+        }
     }
 
     /**

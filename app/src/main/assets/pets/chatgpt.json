@@ -1,0 +1,19 @@
+{
+  "id": "codex",
+  "name": "Codex",
+  "glbPath": "models/chatgpt_pet_toon.glb",
+  "targetHeightMeters": 0.1,
+  "defaultAnimation": "Idle",
+  "defaultHarnessTool": "codex",
+  "icon": "icons/chatgpt_avatar.png",
+  "commonAnimations": {
+    "idle": "Idle",
+    "thinking": "Thinking",
+    "working": "Working",
+    "waiting": "Waiting",
+    "done": "Done",
+    "error": "Error",
+    "held": "Held"
+  },
+  "customConfig": {}
+}

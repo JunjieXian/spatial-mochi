@@ -173,11 +173,12 @@ internal fun PetFloatingControls(
                             color = PicoTheme.colorScheme.labelSecondary,
                         )
                     } else {
-                        for (row in characters.chunked(3)) {
-                            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                for (character in row) {
-                                    CharacterStatusChip(character)
-                                }
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            for (character in characters) {
+                                CharacterStatusChip(character)
                             }
                         }
                     }
@@ -258,7 +259,7 @@ private fun CharacterStatusChip(character: CharacterRuntimeInfo) {
     StatusBadgePill(
         dotColor = accentColor,
         label = appString(label),
-        leadingContent = { HarnessLogo(character.harnessTool, 26.dp) },
+        leadingContent = { HarnessLogo(character.harnessTool, 22.dp) },
     )
 }
 

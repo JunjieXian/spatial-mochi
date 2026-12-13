@@ -76,6 +76,18 @@ function redirectOutputToLogFile(logFilePath) {
 }
 
 const { host, port, discoveryPort, logFile } = parseServerArgs(process.argv.slice(2));
+// Task Scheduler stops its PowerShell action without stopping the console child.
+// Release the port when the task ends, including during service upgrades.
+if (process.platform === "win32" && process.argv.includes("--watch-parent")) {
+  const parent = process.ppid;
+  setInterval(() => {
+    try {
+      process.kill(parent, 0);
+    } catch (error) {
+      if (error.code === "ESRCH") process.exit(0);
+    }
+  }, 500).unref();
+}
 if (logFile) {
   redirectOutputToLogFile(logFile);
   process.on("uncaughtException", (error) => {

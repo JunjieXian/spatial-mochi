@@ -45,9 +45,11 @@
     <string name="settings_character_confirm_remove">确认移除</string>
     <string name="settings_character_cancel">取消</string>
     <string name="settings_character_tool">对接工具</string>
-    <string name="settings_character_type">角色类型</string>
+    <string name="settings_character_type">角色选择</string>
+    <string name="settings_character_model_pending">模型未就绪</string>
+    <string name="settings_character_connect">对接设置</string>
+    <string name="settings_character_confirm_add">添加</string>
     <string name="settings_character_limit">最多 %1$d 个角色</string>
-    <string name="settings_character_ready">已就绪</string>
     <string name="settings_character_unknown">未知角色</string>
 
     <string name="settings_pet_section_title">桌宠列表</string>

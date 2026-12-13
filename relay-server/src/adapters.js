@@ -77,7 +77,32 @@ const adapters = new Map([
 ]);
 
 export function hasAdapter(adapter) {
-  return adapters.has(adapter);
+  return adapter === "antigravity" || adapters.has(adapter);
+}
+
+function adaptAntigravity(payload) {
+  const event = firstString(payload.hookEventName, payload.hook_event_name, payload.event);
+  const detail = firstString(payload.toolCall?.name);
+  const failed = Boolean(firstString(payload.error));
+  let state;
+  switch (event) {
+    case "SessionStart": state = "idle"; break;
+    case "PreInvocation":
+    case "PostInvocation": state = "thinking"; break;
+    case "PreToolUse": state = detail === "ask_question" ? "waiting" : "working"; break;
+    case "PostToolUse": state = failed ? "error" : "thinking"; break;
+    case "Stop":
+      if (payload.terminationReason === "USER_CANCELED") state = "idle";
+      else if (failed || payload.terminationReason === "ERROR") state = "error";
+      else state = payload.fullyIdle === false ? "working" : "done";
+      break;
+    default: return null;
+  }
+  return normalizeStatus({
+    tool: "antigravity", state, event, detail,
+    sessionId: firstString(payload.rootConversationId, payload.conversationId),
+    timestamp: payload.timestamp,
+  });
 }
 
 function firstString(...values) {
@@ -104,7 +129,7 @@ function resolveDshCompoundEvent(payload) {
 
 function buildStatus(adapter, payload, state, event) {
   return normalizeStatus({
-    tool: payload.tool === undefined ? adapter : payload.tool,
+    tool: adapter,
     state,
     detail: firstString(payload.detail, payload.message, payload.tool_name, payload.toolName),
     event,
@@ -115,6 +140,7 @@ function buildStatus(adapter, payload, state, event) {
 
 export function adaptHook(adapter, payload) {
   if (!isObject(payload)) throw new TypeError("Expected a JSON object");
+  if (adapter === "antigravity") return adaptAntigravity(payload);
   const { fields, events } = adapters.get(adapter);
   const acceptsState = adapter !== "claude-code";
   if (acceptsState && Object.hasOwn(payload, "state") && !normalizeState(payload.state)) {

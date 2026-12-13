@@ -15,6 +15,14 @@ class CharacterRosterTest {
         CharacterSlot("deepseek-${id.toString(16).padStart(8, '0')}", "pets/deepseek.json", tool)
 
     @Test
+    fun eachProfileHasItsOwnCharacterClass() {
+        assertEquals(::DeepseekCharacter, CharacterRegistry.factoryFor("deepseek"))
+        assertEquals(::GptCharacter, CharacterRegistry.factoryFor("codex"))
+        assertEquals(::ClaudeCharacter, CharacterRegistry.factoryFor("claude-code"))
+        assertEquals(::GeminiCharacter, CharacterRegistry.factoryFor("gemini"))
+    }
+
+    @Test
     fun slotsPreserveDisplayIndexesAndSkipUnknownAndDuplicateEntriesBeforeTheLimit() {
         val invalid = slot(0).copy(configPath = "pets/other.json")
         val slots = listOf(invalid, slot(1)) + (1..8).map { slot(it) }

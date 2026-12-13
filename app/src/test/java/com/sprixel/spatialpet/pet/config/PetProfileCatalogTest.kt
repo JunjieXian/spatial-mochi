@@ -1,5 +1,8 @@
 package com.sprixel.spatialpet.pet.config
 
+import com.sprixel.spatialpet.pet.character.CharacterRegistry
+import com.sprixel.spatialpet.pet.network.normalizeToolId
+import com.sprixel.spatialpet.pet.state.PetState
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -7,6 +10,22 @@ import org.junit.Test
 import java.io.File
 
 class PetProfileCatalogTest {
+    @Test
+    fun characterChoices_prefersMatchingFileWithoutBreakingSavedAliases() {
+        val catalog = PetProfileCatalog.loadEntries(
+            fileNames = listOf("chatgpt.json", "deepseek.json", "other.json"),
+            readJson = { path ->
+                val id = if (path == "pets/other.json") "other" else "deepseek"
+                """{"id":"$id","name":"Pet","glbPath":"models/a.glb","defaultAnimation":"Idle"}"""
+            },
+        )
+        assertEquals(
+            listOf("pets/deepseek.json", "pets/other.json"),
+            PetProfileCatalog.characterChoices(catalog).map { it.configPath },
+        )
+        assertEquals(catalog.first(), PetProfileCatalog.findEntry(catalog, "pets/chatgpt.json"))
+    }
+
     @Test
     fun loadEntries_discoversValidConfigsSkipsMalformedAndSortsDeterministically() {
         val files =
@@ -103,5 +122,22 @@ class PetProfileCatalogTest {
 
         assertTrue("Unexpected catalog parse errors: $errors", errors.isEmpty())
         assertTrue(entries.any { it.configPath == PetProfileCatalog.DEFAULT_PET_CONFIG_PATH })
+        val profiles = listOf(
+            Triple("deepseek", "deepseek", "dsh"),
+            Triple("chatgpt", "codex", "codex"),
+            Triple("claude", "claude-code", "claude-code"),
+            Triple("gemini", "gemini", "antigravity"),
+        )
+        for ((asset, id, tool) in profiles) {
+            val entry = entries.single { it.profile.id == id }
+            val profile = entry.profile
+            assertTrue(CharacterRegistry.supports(id))
+            assertEquals("pets/$asset.json", entry.configPath)
+            assertEquals("models/${asset}_pet_toon.glb", profile.glbPath)
+            assertEquals(tool, normalizeToolId(profile.defaultHarnessTool))
+            assertEquals("icons/${asset}_avatar.png", profile.iconPath)
+            assertTrue(File(petsDir.parentFile, profile.iconPath).isFile)
+            assertEquals(PetState.HARNESS_STATES + PetState.HELD, profile.commonAnimations.keys)
+        }
     }
 }

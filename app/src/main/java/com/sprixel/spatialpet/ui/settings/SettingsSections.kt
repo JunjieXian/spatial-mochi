@@ -11,8 +11,11 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
@@ -67,6 +70,7 @@ import com.pico.spatial.ui.design.menu.MenuItemDefaults
 import com.sprixel.spatialpet.R
 import com.sprixel.spatialpet.pet.character.CharacterRuntimeInfo
 import com.sprixel.spatialpet.pet.config.PetCatalogEntry
+import com.sprixel.spatialpet.pet.config.PetProfileCatalog
 import com.sprixel.spatialpet.pet.network.DiscoveredRelayServer
 import com.sprixel.spatialpet.pet.network.DiscoverySource
 import com.sprixel.spatialpet.pet.network.HarnessToolOption
@@ -88,6 +92,7 @@ internal fun CharacterListSection(
     availablePets: List<PetCatalogEntry>,
     characters: List<CharacterSlot>,
     runtime: List<CharacterRuntimeInfo>,
+    relayOnline: Boolean,
     onOpenAddCharacter: () -> Unit,
     onOpenCharacter: (String) -> Unit,
 ) {
@@ -137,6 +142,7 @@ internal fun CharacterListSection(
                 runtime = runtimeById[slot.instanceId],
                 character = slot,
                 index = offset + 1,
+                relayOnline = relayOnline,
                 onOpen = { onOpenCharacter(slot.instanceId) },
             )
         }
@@ -149,14 +155,10 @@ private fun CharacterSummary(
     runtime: CharacterRuntimeInfo?,
     character: CharacterSlot,
     index: Int,
+    relayOnline: Boolean,
     onOpen: (() -> Unit)? = null,
 ) {
-    val loadState = runtime?.loadState ?: PetModelLoadState.LOADING
-    val status = when (loadState) {
-        PetModelLoadState.LOADING -> R.string.pet_load_loading
-        PetModelLoadState.READY -> R.string.settings_character_ready
-        PetModelLoadState.FAILED -> R.string.pet_load_failed
-    }
+    val status = if (relayOnline) R.string.toolbar_conn_online else R.string.toolbar_conn_offline
     val tool = runtime?.harnessTool ?: character.harnessTool
     val toolName = HarnessToolOption.displayNameForToolId(tool)
     Row(
@@ -190,11 +192,7 @@ private fun CharacterSummary(
                 overflow = TextOverflow.Ellipsis,
             )
         }
-        val statusColor = when (loadState) {
-            PetModelLoadState.LOADING -> PicoTheme.colorScheme.labelSecondary
-            PetModelLoadState.READY -> PicoTheme.colorScheme.passable
-            PetModelLoadState.FAILED -> PicoTheme.colorScheme.error
-        }
+        val statusColor = if (relayOnline) PicoTheme.colorScheme.passable else PicoTheme.colorScheme.labelSecondary
         Row(
             modifier = Modifier.clip(CircleShape).background(statusColor.copy(alpha = 0.12f))
                 .padding(horizontal = 10.dp, vertical = 5.dp),
@@ -221,13 +219,15 @@ internal fun CharacterDetailSection(
     runtime: CharacterRuntimeInfo?,
     character: CharacterSlot,
     index: Int,
+    relayOnline: Boolean,
     onRemove: () -> Unit,
     onSetHarness: (String) -> Unit,
     onRetryLoad: () -> Unit,
 ) {
     var confirming by remember(character.instanceId) { mutableStateOf(false) }
-    CharacterSummary(profile, runtime, character, index)
+    CharacterSummary(profile, runtime, character, index, relayOnline)
     if (runtime?.loadState == PetModelLoadState.FAILED) {
+        Text(appString(R.string.pet_load_failed), color = PicoTheme.colorScheme.error, style = PicoTheme.typography.bodySmall)
         Button(onClick = onRetryLoad, size = ButtonDefaults.Small) {
             Text(appString(R.string.settings_character_retry))
         }
@@ -270,67 +270,123 @@ internal fun CharacterDetailSection(
 @Composable
 internal fun AddCharacterSection(
     availablePets: List<PetCatalogEntry>,
+    selectedPet: PetCatalogEntry?,
+    onSelectPet: (PetCatalogEntry) -> Unit,
     canAddCharacter: Boolean,
+    onCancel: () -> Unit,
     onAddCharacter: (configPath: String, toolId: String) -> Unit,
 ) {
-    var selectedPath by remember { mutableStateOf(availablePets.firstOrNull()?.configPath) }
-    val selectedPet = availablePets.firstOrNull { it.configPath == selectedPath }
-    var harnessTool by remember(selectedPet) {
-        mutableStateOf(selectedPet?.profile?.defaultHarnessTool.orEmpty())
+    val choices = remember(availablePets) { PetProfileCatalog.characterChoices(availablePets) }
+    var tool by remember(selectedPet) {
+        mutableStateOf(HarnessToolOption.fromToolIdOrNull(selectedPet?.profile?.defaultHarnessTool))
     }
-
-    Text(
-        text = appString(R.string.settings_character_type),
-        style = PicoTheme.typography.titleSmall,
-        color = PicoTheme.colorScheme.labelPrimary,
-    )
-    for (entry in availablePets) {
-        val isSelected = entry == selectedPet
-        ListItem(
-            modifier = Modifier.fillMaxWidth()
-                .semantics { selected = isSelected }
-                .clickable { selectedPath = entry.configPath },
-            shape = RoundedCornerShape(14.dp),
-            padding = PaddingValues(12.dp),
-            colors = ListItemDefaults.listItemColors(
-                backgroundColor = if (isSelected) PicoTheme.colorScheme.fillSecondary
-                    else PicoTheme.colorScheme.fillTertiary,
-                headlineColor = PicoTheme.colorScheme.labelPrimary,
-            ),
-            leadingContent = { CharacterAvatar(entry.profile.iconPath, 40.dp) },
-            headlineContent = {
-                Text(text = entry.profile.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            },
-            trailingContent = if (isSelected) {
-                {
-                    Icon(
-                        imageVector = PicoIcons.Outlined.Check,
-                        contentDescription = appString(R.string.settings_selected_cd),
-                        tint = PicoTheme.colorScheme.passable,
-                    )
-                }
-            } else {
-                null
-            },
-        )
-    }
-    if (selectedPet != null) {
-        HarnessToolDropdownSection(
-            selectionKey = selectedPet.configPath,
-            selectedHarnessTool = harnessTool,
-            onSelectHarnessTool = { harnessTool = it },
-        )
-        Button(
-            onClick = { onAddCharacter(selectedPet.configPath, harnessTool) },
-            size = ButtonDefaults.Small,
-            enabled = canAddCharacter,
+    Column(
+        modifier = Modifier.fillMaxWidth().heightIn(min = 320.dp, max = 440.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Icon(PicoIcons.Outlined.Plus, contentDescription = null, modifier = Modifier.size(18.dp))
-            Text(appString(R.string.settings_character_add), modifier = Modifier.padding(start = 6.dp))
+            Text(
+                appString(if (selectedPet == null) R.string.settings_character_type else R.string.settings_character_connect),
+                modifier = Modifier.weight(1f),
+                style = PicoTheme.typography.titleSmall,
+                color = PicoTheme.colorScheme.labelPrimary,
+            )
+            if (selectedPet != null) {
+                CharacterAvatar(selectedPet.profile.iconPath, 32.dp)
+                Text(selectedPet.profile.name, style = PicoTheme.typography.bodySmall, color = PicoTheme.colorScheme.labelSecondary)
+            }
+        }
+        key(selectedPet) {
+            Column(
+                modifier = Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                if (selectedPet == null) {
+                    for (entry in choices) {
+                        AddOptionRow(
+                            label = entry.profile.name,
+                            enabled = entry.modelAvailable,
+                            onClick = { onSelectPet(entry) },
+                        ) {
+                            CharacterAvatar(entry.profile.iconPath, 44.dp)
+                        }
+                    }
+                } else {
+                    for (option in HarnessToolOption.entries) {
+                        AddOptionRow(option.displayName, isSelected = option == tool, onClick = { tool = option }) {
+                            HarnessLogo(option.toolId, 32.dp)
+                        }
+                    }
+                }
+            }
+        }
+        if (!canAddCharacter) {
+            EmptyStateCard(message = appString(R.string.settings_character_limit, MAX_CHARACTERS))
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Button(
+                onClick = onCancel,
+                modifier = Modifier.weight(1f),
+                colors = ButtonDefaults.buttonColors(PicoTheme.colorScheme.fillSecondary, PicoTheme.colorScheme.labelPrimary),
+            ) {
+                Text(appString(R.string.settings_character_cancel))
+            }
+            if (selectedPet != null) {
+                Button(
+                    onClick = { tool?.let { onAddCharacter(selectedPet.configPath, it.toolId) } },
+                    modifier = Modifier.weight(1f),
+                    enabled = canAddCharacter && tool != null,
+                ) {
+                    Text(appString(R.string.settings_character_confirm_add))
+                }
+            }
         }
     }
-    if (!canAddCharacter) {
-        EmptyStateCard(message = appString(R.string.settings_character_limit, MAX_CHARACTERS))
+}
+
+@Composable
+private fun AddOptionRow(
+    label: String,
+    isSelected: Boolean? = null,
+    enabled: Boolean = true,
+    onClick: () -> Unit,
+    logo: @Composable () -> Unit,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .background(if (isSelected == true) PicoTheme.colorScheme.fillSecondary else PicoTheme.colorScheme.fillTertiary)
+            .semantics { if (isSelected != null) selected = isSelected }
+            .clickable(enabled = enabled, onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 10.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        logo()
+        Text(
+            label,
+            modifier = Modifier.weight(1f),
+            style = PicoTheme.typography.bodyMedium,
+            color = if (enabled) PicoTheme.colorScheme.labelPrimary else PicoTheme.colorScheme.labelSecondary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        if (!enabled) {
+            Text(
+                appString(R.string.settings_character_model_pending),
+                style = PicoTheme.typography.bodySmall,
+                color = PicoTheme.colorScheme.labelSecondary,
+            )
+        } else if (isSelected == null) {
+            Icon(PicoIcons.Outlined.ArrowRight, contentDescription = null, tint = PicoTheme.colorScheme.labelSecondary,
+                modifier = Modifier.size(20.dp))
+        } else if (isSelected) {
+            Icon(PicoIcons.Outlined.Check, contentDescription = null, tint = PicoTheme.colorScheme.passable,
+                modifier = Modifier.size(20.dp))
+        }
     }
 }
 

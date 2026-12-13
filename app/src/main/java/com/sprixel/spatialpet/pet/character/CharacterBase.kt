@@ -92,7 +92,7 @@ internal abstract class CharacterBase(
     private val locomotion = scene.locomotionTemplate.clone() as LocomotionComponent
     val entity = createEntity()
     private val job = SupervisorJob(scene.scope.coroutineContext[Job])
-    private val scope = CoroutineScope(scene.scope.coroutineContext + job)
+    protected val scope = CoroutineScope(scene.scope.coroutineContext + job)
     private val initialState = PetState.fromStringOrDefault(agentComponent.initialState, PetState.IDLE)
     private val machine = PetAnimationStateMachine(initialState, idleToSleepySeconds)
     private var status by mutableStateOf(machine.visualStatus)
@@ -187,8 +187,10 @@ internal abstract class CharacterBase(
             target = scene.interaction.attachInteractable(entity, size, SpatialVec3(y = size.y))
             check(scene.parent.addChild(entity)) { "Could not attach character $instanceId to the scene." }
             LocomotionSystem.setBounds(entity, nextBounds, surfaceQuery, onFrame)
+            status = machine.visualStatus
             loadState = PetModelLoadState.READY
-            refreshStatus()
+            refreshLookDirection()
+            onReady()
         } catch (error: Exception) {
             failLoad(error)
         }
@@ -196,9 +198,16 @@ internal abstract class CharacterBase(
 
     private fun failLoad(error: Exception) {
         Log.w(TAG, "Failed loading character '$instanceId'.", error)
+        cancel()
         clearVisuals()
         loadState = PetModelLoadState.FAILED
     }
+
+    /** Model, scene attachment and movement bounds are ready. Launch instance work in [scope]. */
+    protected open fun onReady() = Unit
+    protected open fun onStateChanged(previous: PetState, current: PetState) = Unit
+    /** Paired with onReady, after scope cancellation and before removing visuals. */
+    protected open fun onRelease() = Unit
 
     protected open fun animationClip(state: PetState): String = profile.resolveAnimationClip(state)
     protected open fun onTouch(rapidTapCount: Int) = Unit
@@ -256,8 +265,10 @@ internal abstract class CharacterBase(
 
     private fun refreshStatus() {
         if (!active) return
+        val previous = state
         status = machine.visualStatus
         refreshLookDirection()
+        if (ready && previous != state) onStateChanged(previous, state)
     }
 
     fun updateViewerYaw(degrees: Float) {
@@ -317,6 +328,10 @@ internal abstract class CharacterBase(
     }
 
     private fun clearVisuals() {
+        if (loadState == PetModelLoadState.READY) {
+            runCatching { onRelease() }
+                .onFailure { Log.w(TAG, "Failed releasing character resources for '$instanceId'.", it) }
+        }
         target?.close()
         target = null
         bubble?.let { runCatching { it.destroy(true) } }

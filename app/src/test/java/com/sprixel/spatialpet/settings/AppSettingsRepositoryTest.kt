@@ -82,6 +82,37 @@ class AppSettingsRepositoryTest {
     }
 
     @Test
+    fun oldDeepseekAliasSurvivesAndGptCanBeAddedWhenItsModelArrives() {
+        val store = InMemorySettingsStore()
+        val path = "pets/chatgpt.json"
+        val legacy = savedCharacter(1).put("configPath", path).put("harnessTool", "claude-code")
+        store.putString(AppSettingsRepository.KEY_CHARACTERS, JSONArray().put(legacy).toString())
+        fun load(available: Boolean): AppSettingsRepository {
+            val gpt = PetCatalogEntry(
+                path,
+                PetProfileConfig("chatgpt", "GPT", "models/chatgpt_pet_toon.glb",
+                    defaultAnimation = "Idle", defaultHarnessTool = "codex"),
+                modelAvailable = available,
+            )
+            return AppSettingsRepository(
+                store = store,
+                defaultRelayConfig = RelayConfig(serverUrl = "ws://10.0.2.2:8765/ws", enabled = true),
+                availablePets = sampleCatalog + gpt,
+            )
+        }
+        val before = load(false)
+        val old = before.settings.value.characters.single()
+        assertEquals("deepseek-00000001", old.instanceId)
+        assertEquals("pets/deepseek.json", old.configPath)
+        assertEquals("claude-code", old.harnessTool)
+        assertNull(before.addCharacter(path))
+        val added = checkNotNull(load(true).addCharacter(path))
+        assertEquals("codex", added.harnessTool)
+        assertTrue(added.instanceId.startsWith("chatgpt-"))
+        assertEquals(listOf(old, added), load(true).settings.value.characters)
+    }
+
+    @Test
     fun firstLaunchPersistsOneDefaultDeepseek() {
         val store = InMemorySettingsStore()
         val character = repository(store).settings.value.characters.single()

@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 import { pathToFileURL } from "node:url";
+import { manageService } from "../src/service.js";
 import {
   getRelayStatus,
   runDoctor,
@@ -43,9 +44,11 @@ Usage:
 
 Commands:
   setup       Configure local AI Harness hooks/plugins
-              [--tool auto|dsh|claude-code|codex|all] [--profile desktop]
+              [--tool auto|dsh|claude-code|codex|antigravity|all] [--profile desktop]
               [--url http://127.0.0.1:8765] [--dry-run]
-  start       Start the relay server
+  service     install | status | uninstall  (current user's login service)
+              [--port 8765] [--host 0.0.0.0] [--dry-run] [--json]
+  start       Start the relay server for this session only
               [--daemon] [--port 8765] [--host 0.0.0.0]
   stop        Stop the background relay daemon
   status      Show relay server, connected PICO clients, and integration status
@@ -53,7 +56,7 @@ Commands:
   doctor      Verify Node, dependencies, relay health, and Harness integrations
               [--port 8765] [--profile desktop] [--probe]
   uninstall   Remove SpatialPet hooks/plugins while preserving user configs
-              [--tool all|dsh|claude-code|codex] [--profile desktop] [--dry-run]
+              [--tool all|dsh|claude-code|codex|antigravity] [--profile desktop] [--dry-run]
 `);
 }
 
@@ -132,7 +135,7 @@ function printStatus(status) {
 
 async function main() {
   const [command, ...rest] = process.argv.slice(2);
-  const { flags } = parseFlags(rest);
+  const { flags, positional } = parseFlags(rest);
   if (!command || command === "--help" || command === "-h" || flags.help) {
     printHelp();
     return;
@@ -144,6 +147,11 @@ async function main() {
   const url = typeof flags.url === "string" ? flags.url : `http://127.0.0.1:${port}`;
 
   switch (command) {
+    case "service": {
+      const result = await manageService(positional[0], { port, host, dryRun: Boolean(flags["dry-run"]) });
+      console.log(JSON.stringify(result, null, flags.json ? 0 : 2));
+      break;
+    }
     case "setup": {
       const summary = runSetup({
         tool: typeof flags.tool === "string" ? flags.tool : "auto",

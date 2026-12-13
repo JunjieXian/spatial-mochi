@@ -90,12 +90,18 @@ internal fun SettingsSheet(
     var selectedTab by remember { mutableStateOf(SettingsTab.PET) }
     var isAddingCharacter by remember { mutableStateOf(false) }
 
+    var pendingPet by remember { mutableStateOf<PetCatalogEntry?>(null) }
     var detailId by remember { mutableStateOf<String?>(null) }
     val detail = characters.firstOrNull { it.instanceId == detailId }
+    val relayOnline = relayEnabled && relayConnectionState == RelayConnectionState.CONNECTED
     val inSubpage = isAddingCharacter || detail != null
     fun showList() {
         detailId = null
         isAddingCharacter = false
+        pendingPet = null
+    }
+    fun goBack() {
+        if (pendingPet != null) pendingPet = null else showList()
     }
 
     LaunchedEffect(selectedTab) {
@@ -109,7 +115,7 @@ internal fun SettingsSheet(
         properties = DialogProperties(dismissOnBackPress = true, dismissOnClickOutside = false),
         onDismissRequest = {
             if (inSubpage) {
-                showList()
+                goBack()
             } else {
                 onDismiss()
             }
@@ -121,7 +127,7 @@ internal fun SettingsSheet(
             if (inSubpage) {
                 SheetHeaderBackButton(
                     contentDescription = appString(R.string.settings_back_cd),
-                    onClick = ::showList,
+                    onClick = ::goBack,
                 )
             } else {
                 SheetHeaderCloseButton(
@@ -208,29 +214,36 @@ internal fun SettingsSheet(
             }
         }
 
+        if (isAddingCharacter) {
+            AddCharacterSection(
+                availablePets = availablePets,
+                selectedPet = pendingPet,
+                onSelectPet = { pendingPet = it },
+                canAddCharacter = characters.size < MAX_CHARACTERS,
+                onCancel = ::showList,
+                onAddCharacter = { configPath, toolId ->
+                    onAddCharacter(configPath, toolId)
+                    showList()
+                },
+            )
+            return@Sheet
+        }
+
         val scrollState = rememberScrollState()
-        LaunchedEffect(isAddingCharacter, detailId, selectedTab) { scrollState.scrollTo(0) }
+        LaunchedEffect(detailId, selectedTab) { scrollState.scrollTo(0) }
         Column(
             modifier = Modifier.fillMaxWidth()
                 .heightIn(min = 320.dp, max = 440.dp)
                 .verticalScroll(scrollState),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            if (isAddingCharacter) {
-                AddCharacterSection(
-                    availablePets = availablePets,
-                    canAddCharacter = characters.size < MAX_CHARACTERS,
-                    onAddCharacter = { configPath, toolId ->
-                        onAddCharacter(configPath, toolId)
-                        isAddingCharacter = false
-                    },
-                )
-            } else if (detail != null) {
+            if (detail != null) {
                 CharacterDetailSection(
                     profile = availablePets.firstOrNull { it.configPath == detail.configPath },
                     runtime = runtime.firstOrNull { it.instanceId == detail.instanceId },
                     character = detail,
                     index = characters.indexOf(detail) + 1,
+                    relayOnline = relayOnline,
                     onRemove = {
                         onRemoveCharacter(detail.instanceId)
                         showList()
@@ -245,6 +258,7 @@ internal fun SettingsSheet(
                             availablePets = availablePets,
                             characters = characters,
                             runtime = runtime,
+                            relayOnline = relayOnline,
                             onOpenAddCharacter = { isAddingCharacter = true },
                             onOpenCharacter = { detailId = it },
                         )

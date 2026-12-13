@@ -184,7 +184,7 @@ test("HTTP clients requesting h2c can still use the regular HTTP API", {
   assert.equal(JSON.parse(Buffer.concat(chunks)).ok, true);
 });
 
-test("HTTP hook route normalizes adapter aliases, tool overrides, and unknown events", async (t) => {
+test("HTTP hook route uses the normalized adapter even when native events include a tool", async (t) => {
   const { base, post, connect } = await start(t);
   const receiver = await connect();
   assert.deepEqual(await receiver.next(), { type: "snapshot", tools: {} });
@@ -201,7 +201,8 @@ test("HTTP hook route normalizes adapter aliases, tool overrides, and unknown ev
     event: "approval-requested", tool: "Custom Tool", message: "Allow?",
   });
   assert.equal(codex.code, 200);
-  assert.equal(codex.body.status.tool, "custom-tool");
+  assert.equal(codex.body.status.tool, "codex");
+  assert.equal((await receiver.next()).tool, "codex");
   assert.equal(codex.body.status.state, "waiting");
   assert.equal(codex.body.status.detail, "Allow?");
   const dsh = await post("/api/hooks/DeepSeek_Harness", { status: "completed" });
@@ -211,11 +212,13 @@ test("HTTP hook route normalizes adapter aliases, tool overrides, and unknown ev
     code: 200, body: { ok: true, ignored: true },
   });
   assert.equal((await post("/api/hooks/codex", [])).code, 400);
-  assert.equal((await post("/api/hooks/dsh", { tool: "", state: "idle" })).code, 400);
+  assert.equal((await receiver.next()).tool, "dsh");
   assert.equal((await post("/api/hooks/unknown", {})).code, 404);
   const { tools, recentEvents } = await (await fetch(base + "/api/status")).json();
   assert.equal(recentEvents.length, 3);
   assert.equal(tools.dsh.state, "done");
+  assert.equal(tools.codex.state, "waiting");
+  assert.deepEqual(Object.keys(tools).sort(), ["claude-code", "codex", "dsh"]);
 });
 
 test("Codex and dsh hooks accept all standard states and reject invalid direct states", async (t) => {

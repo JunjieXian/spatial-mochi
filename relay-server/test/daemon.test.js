@@ -18,9 +18,51 @@ import {
   stopRelay,
 } from "../src/cli.js";
 import { createRelayServer } from "../src/server.js";
+import { manageService, servicePlan } from "../src/service.js";
 
 const PACKAGE_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const INDEX_ENTRY = path.join(PACKAGE_ROOT, "src", "index.js");
+
+test("login service plans preserve the executable, settings and paths without relying on PATH", async (t) => {
+  const { root, env } = createTempStateEnv(t);
+  const opts = { home: root, env: { ...env, XDG_CONFIG_HOME: root, SPATIALPET_DISCOVERY_PORT: "9876" },
+    host: "127.0.0.1", port: 9021, executable: "/user's tools/node", server: "/pets & apps/index.js" };
+  const windows = servicePlan({ ...opts, platform: "win32" });
+  assert.match(windows.command, /'\/user''s tools\/node'/);
+  assert.match(windows.command, /--watch-parent/);
+  assert.match(windows.command, /-WindowStyle Hidden/);
+  const mac = servicePlan({ ...opts, platform: "darwin" });
+  assert.match(mac.content, /pets &amp; apps/);
+  assert.match(mac.content, /SuccessfulExit/);
+  const linux = servicePlan({ ...opts, platform: "linux" });
+  assert.match(linux.content, /Restart=on-failure/);
+  for (const text of [windows.command, mac.content, linux.content]) {
+    for (const part of ["9021", "127.0.0.1", "9876", "relay.log"]) assert.ok(text.includes(part));
+    assert.ok(!text.includes("--daemon"));
+  }
+  const preview = await manageService("install", { ...opts, platform: "linux", dryRun: true },
+    () => assert.fail("preview must not run system commands"));
+  assert.equal(existsSync(preview.file), false);
+  assert.throws(() => servicePlan({ port: 0 }), /Invalid relay port/);
+});
+
+test("user service checks the OS registration separately from a live daemon", async (t) => {
+  const { root, env } = createTempStateEnv(t);
+  const server = createRelayServer().listen(0, "127.0.0.1");
+  await once(server, "listening");
+  t.after(() => new Promise(resolve => server.close(resolve)));
+  const opts = { platform: "linux", env: { ...env, XDG_CONFIG_HOME: root }, port: server.address().port };
+  const file = servicePlan(opts).file;
+  const run = () => assert.fail("must not register or stop an unrelated service");
+  const state = await manageService("status", opts, run);
+  assert.equal(state.enabled, false);
+  assert.equal(state.online, true);
+  await assert.rejects(manageService("install", opts, run), /already online/);
+  mkdirSync(path.dirname(file), { recursive: true });
+  writeFileSync(file, "unrelated");
+  await assert.rejects(manageService("uninstall", opts, run), /unrelated service/);
+  assert.equal(readFileSync(file, "utf8"), "unrelated");
+});
 
 function createTempStateEnv(t) {
   const root = mkdtempSync(path.join(tmpdir(), "spatialpet-daemon-test-"));

@@ -50,6 +50,16 @@ export function shouldIgnorePayload(tool, payload) {
   return false;
 }
 
+// Never send Antigravity prompts, tool arguments, results, paths or error text.
+function antigravityMetadata(payload) {
+  const { hookEventName, conversationId, rootConversationId, terminationReason, fullyIdle } = payload;
+  return {
+    hookEventName, conversationId, rootConversationId, terminationReason, fullyIdle,
+    toolCall: { name: payload.toolCall?.name },
+    error: typeof payload.error === "string" && payload.error.trim() ? "failed" : "",
+  };
+}
+
 export async function forwardHook({
   tool,
   url = DEFAULT_RELAY_URL,
@@ -80,7 +90,8 @@ export async function forwardHook({
     await fetchImpl(endpoint, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(payload),
+      // Native events can use "tool" for the invoked command, not the Harness.
+      body: JSON.stringify({ ...(tool === "antigravity" ? antigravityMetadata(payload) : payload), tool }),
       ...(signal ? { signal } : {}),
     });
     return { forwarded: true, ignored: false };
@@ -103,6 +114,13 @@ async function main() {
     const options = parseArgs(process.argv.slice(2));
     if (!options.tool) return;
     const rawInput = await readStdin();
+    if (options.tool === "antigravity") {
+      // Pass through to the next hook and the normal permission policy, even offline.
+      const event = JSON.parse(rawInput)?.hookEventName;
+      const reply = event === "PreToolUse" ? { decision: "allow" }
+        : event === "Stop" ? { decision: "stop" } : {};
+      process.stdout.write(JSON.stringify(reply) + "\n");
+    }
     await forwardHook({ ...options, rawInput });
   } catch {
     // Always exit 0 so host agent hooks are never disrupted.

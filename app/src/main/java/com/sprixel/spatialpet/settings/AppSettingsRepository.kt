@@ -76,6 +76,7 @@ class AppSettingsRepository(
         val characters = _settings.value.characters
         if (characters.size >= MAX_CHARACTERS) return null
         val entry = findPet(configPath) ?: return null
+        if (!entry.modelAvailable) return null
         val character = createCharacter(entry, harnessTool, characters)
         updateCharacters(characters + character)
         return character
@@ -233,8 +234,11 @@ class AppSettingsRepository(
 
     private fun decodeCharacter(item: JSONObject): CharacterSlot? {
         val configPath = item.opt("configPath") as? String ?: return null
-        val entry = findPet(configPath) ?: return null
         val instanceId = item.opt("instanceId") as? String ?: return null
+        // Earlier builds listed chatgpt.json as a second DeepSeek profile.
+        val legacyDeepseek = instanceId.startsWith("deepseek-") &&
+            PetProfileCatalog.normalizeConfigPath(configPath).equals("pets/chatgpt.json", ignoreCase = true)
+        val entry = findPet(if (legacyDeepseek) PetProfileCatalog.DEFAULT_PET_CONFIG_PATH else configPath) ?: return null
         val prefix = "${entry.profile.id}-"
         if (!instanceId.startsWith(prefix) || !ID_SUFFIX.matches(instanceId.removePrefix(prefix))) return null
         val harnessTool = item.opt("harnessTool") as? String ?: return null

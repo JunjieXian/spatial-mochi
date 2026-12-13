@@ -17,7 +17,7 @@ import struct
 import tempfile
 
 import numpy as np
-from PIL import Image, ImageEnhance
+from PIL import Image, ImageEnhance, ImageFilter
 from pygltflib import Accessor, BufferView, GLTF2, Material, PbrMetallicRoughness
 
 
@@ -132,12 +132,106 @@ def add_accessor(model, blob, values, component_type, accessor_type, target):
     return index
 
 
-def enhance_image(payload, mime_type, brightness, saturation):
+def dragon_palette(rgb):
+    """Grade the dragon's shared sRGB atlas with soft transitions between pigments."""
+    rgb = rgb.filter(ImageFilter.UnsharpMask(radius=2, percent=75, threshold=2))
+    result = np.array(rgb)
+    # Process strips to bound memory for large embedded atlases.
+    for strip in np.array_split(result, max(1, rgb.height // 128)):
+        r, g, b = strip.astype(np.float32).transpose(2, 0, 1)
+        def blend(low, high, weight):
+            return low + (high - low) * np.clip(weight, 0, 1)
+
+        # Lift the near-white fabric and hair while retaining lavender in the folds.
+        lift = np.interp(g, [0, 95, 168, 202, 230, 245, 255], [0, -24, -19, -3, 12, 9, 0])
+        violet = np.clip((b - g - 5) / 20, 0, 1)
+        cool = (r + lift - violet * 10, g + lift - violet * 4, b + 7 + 3 * violet)
+        # Skin and gold share red highlights. Gold has a larger green-blue gap.
+        gold = np.clip((g - b - 10) / 15, 0, 1)
+        skin = (r + 7, g + 11, b + 15)
+        metal = (r - 10, g - 38, b - 59)
+        warm = np.clip((r - b - 6) / 14, 0, 1)
+        ink = np.clip((180 - g) / 70, 0, 1)
+        for channel, base, pastel, peach, amber in zip(strip.transpose(2, 0, 1), (r, g, b), cool, skin, metal):
+            color = blend(pastel, blend(peach, amber, gold), warm)
+            color = blend(color, base * 0.68, ink)
+            channel[:] = np.clip(np.rint(color + (base - g) * violet * ink * 0.38), 0, 255)
+    return Image.fromarray(result)
+
+
+def gemini_palette(rgb):
+    """Separate blue hair, violet tips and dark cloth on Gemini's shared atlas."""
+    result = np.array(rgb.filter(ImageFilter.UnsharpMask(radius=2, percent=65, threshold=2)))
+    for strip in np.array_split(result, max(1, rgb.height // 128)):
+        r, g, b = strip.astype(np.float32).transpose(2, 0, 1)
+        cool = np.clip((b - r) / 70, 0, 1)
+        tips = cool * np.clip((r - g - 8) / 46, 0, 1)
+        cloth = cool * np.clip((190 - b) / 65, 0, 1)
+        # Leave headroom for the vertex colors to carve out a bright hair band.
+        hair = np.clip((b - r - 45) / 55, 0, 1) * np.clip((b - 150) / 60, 0, 1)
+        lift = (1 - cool) * np.clip((g - 110) / 80, 0, 1) * 14
+        strip[:] = np.clip(np.stack((
+            r + lift - 13 * cool + 30 * tips - 5 * cloth + 56 * hair,
+            g + lift + 14 * cool + 9 * tips - 17 * cloth + 60 * hair,
+            b + lift * 0.75 + 10 * cool - 12 * cloth,
+        ), axis=-1), 0, 255)
+    return Image.fromarray(result)
+
+
+def claude_orange(red, green, blue):
+    # Exclude pink facial details and pale gold trim from the hair highlight.
+    return (np.clip((red - green - 83) / 27, 0, 1)
+            * np.clip((red - 190) / 35, 0, 1)
+            * np.clip((90 - blue) / 33, 0, 1))
+
+
+def claude_palette(rgb):
+    """Neutralize the amber cast without washing out embroidery or dark ribbons."""
+    result = np.array(rgb.filter(ImageFilter.UnsharpMask(radius=2, percent=75, threshold=2)))
+    for strip in np.array_split(result, max(1, rgb.height // 128)):
+        r, g, b = strip.astype(np.float32).transpose(2, 0, 1)
+        orange = claude_orange(r, g, b)
+        cream = np.clip((g - 144) / 60, 0, 1)
+        brown = np.clip((190 - r) / 80, 0, 1)
+        strip[:] = np.clip(np.stack((
+            r + 5 * cream - 49 * brown + 15 * orange,
+            g + 16 * cream - 14 * brown + 56 * orange - 12 * (1 - cream) * (1 - orange),
+            b + 30 * cream + 64 * orange,
+        ), axis=-1), 0, 255)
+    return Image.fromarray(result)
+
+
+def claude_shading(normals, shadow, red, green, blue):
+    # Match the atlas lift with a narrow highlight across the front of the bangs.
+    hair = claude_orange(red, green, blue)
+    sheen = np.clip(1 - np.abs(normals[:, 1] - 0.50) / 0.15, 0, 1)
+    sheen *= np.clip(normals[:, 2] * 2, 0, 1)
+    colors = 1 - (hair * (1 - sheen))[:, None] * [0.13, 0.52, 0.53]
+    depth = shadow * (0.28 + 0.72 * hair)
+    return colors * (1 - depth[:, None] * [0.37, 0.63, 0.62])
+
+
+def enhance_image(payload, mime_type, brightness, saturation, *, profile="standard"):
     require(mime_type in IMAGE_FORMATS, "Base-color images must be embedded PNG or JPEG")
     with Image.open(io.BytesIO(payload)) as original:
         require(original.format == IMAGE_FORMATS[mime_type], "Image data disagrees with mimeType")
         rgba = original.convert("RGBA")
         rgb = rgba.convert("RGB")
+        if profile == "dragon":
+            rgb = dragon_palette(rgb)
+        elif profile == "gemini":
+            rgb = gemini_palette(rgb)
+        elif profile == "claude":
+            rgb = claude_palette(rgb)
+        elif profile == "pale":
+            # Separate the pastel hair, fabric and embroidery before generating mipmaps.
+            # Sharpen before the curve so bright edges also keep highlight headroom.
+            rgb = rgb.filter(ImageFilter.UnsharpMask(radius=2, percent=40, threshold=3))
+            curve = np.interp(
+                np.arange(256), [0, 80, 160, 192, 210, 225, 238, 245, 255],
+                [0, 65, 126, 152, 172, 192, 215, 227, 243],
+            )
+            rgb = rgb.point(np.rint(curve).astype(int).tolist() * 3)
         if brightness != 1.0:
             values = np.arange(256, dtype=float)
             # Taper the lift toward white to keep texture detail in bright skin and highlights.
@@ -180,7 +274,7 @@ def remap_accessor(accessor, view_map):
         accessor.sparse.values.bufferView = view_map[accessor.sparse.values.bufferView]
 
 
-def make_unlit(source, brightness, saturation):
+def make_unlit(source, brightness, saturation, *, profile="standard"):
     model = copy.deepcopy(source)
     material_extensions = {key for material in source.materials for key in material.extensions}
     stripped_extensions = {key for key in material_extensions if key.startswith("KHR_materials_")}
@@ -241,8 +335,40 @@ def make_unlit(source, brightness, saturation):
     blob = bytearray(source.binary_blob())
     for image in model.images:
         require(image.uri is None and image.bufferView is not None, "Expected an embedded base-color image")
-        payload = enhance_image(view_bytes(source, image.bufferView), image.mimeType, brightness, saturation)
+        payload = enhance_image(view_bytes(source, image.bufferView), image.mimeType, brightness, saturation, profile=profile)
         image.bufferView = add_view(model, blob, payload)
+    if profile in ("dragon", "gemini", "claude"):
+        # Bake two-step shadows in bind pose for the unlit renderer.
+        require(len(image_map) == 1, "Toon shading expects one shared base-color atlas")
+        atlas_view = source.images[next(iter(image_map))].bufferView
+        with Image.open(io.BytesIO(view_bytes(source, atlas_view))) as atlas:
+            pixels = np.asarray(atlas.convert("RGB"))
+        for primitive in primitives:
+            attrs = primitive.attributes
+            require(attrs.COLOR_0 is None and attrs.NORMAL is not None, "Toon shading needs normals and unused COLOR_0")
+            require(attrs.TEXCOORD_0 is not None, "Toon shading needs atlas UVs")
+            normals = read_accessor(source, attrs.NORMAL, 3, (5126,))
+            light = normals @ np.array([-0.15, 0.68, 0.72])
+            shadow = np.where(light < -0.18, 1.0, np.where(light < 0.35, 0.43, 0.0))
+            uv = read_accessor(source, attrs.TEXCOORD_0, 2, (5126,))
+            x, y = ((uv % 1.0) * pixels.shape[1::-1]).astype(int).T
+            red, green, blue = pixels[y, x].astype(float).T
+            if profile == "claude":
+                colors = claude_shading(normals, shadow, red, green, blue)
+            else:
+                # Protect warm skin and gold from the lavender shadow.
+                shadow *= np.clip((15 - red + blue) / 15, 0, 1)
+                colors = 1.0 - shadow[:, None] * np.array([0.20, 0.30, 0.055])
+            if profile == "gemini":
+                # Restrict the sheen to blue strands, leaving warm eyes and skin intact.
+                hair = np.clip((blue - red - 45) / 55, 0, 1) * np.clip((blue - 150) / 60, 0, 1)
+                sheen = np.clip(1 - np.abs(normals[:, 1] - 0.48) / 0.18, 0, 1)
+                sheen *= np.clip(normals[:, 2] * 2, 0, 1)
+                depth = np.clip((0.82 - light) * 1.3, 0, 1)
+                colors *= 1 - (hair * (1 - sheen))[:, None] * [0.58, 0.60, 0.10]
+                colors *= 1 - (hair * depth)[:, None] * [0.35, 0.32, 0.28]
+                colors = np.clip(colors, 0, 1)
+            attrs.COLOR_0 = add_accessor(model, blob, colors, 5126, "VEC3", 34962)
     model.set_binary_blob(blob)
     return model, view_map
 
@@ -447,10 +573,14 @@ def main():
     parser.add_argument("-i", "--input", type=Path, default=DEFAULT_INPUT, help="source GLB")
     parser.add_argument("-o", "--output-dir", type=Path, default=DEFAULT_OUTPUT, help="directory for both variants")
     parser.add_argument("--output-prefix", default="deepseek_pet", help="prefix for _toon.glb and _unlit.glb")
-    parser.add_argument("--outline-ratio", type=positive_float, default=0.0055, help="Y-height fraction (default: 0.0055)")
-    parser.add_argument("-b", "--brightness", type=positive_float, default=1.08, help="brightness gain (default: 1.08)")
-    parser.add_argument("-s", "--saturation", type=positive_float, default=1.10, help="saturation gain (default: 1.10)")
-    parser.add_argument("-c", "--outline-color", type=srgb_hex_to_linear, default="#1B264F", help="sRGB hex (default: #1B264F)")
+    presets = {"chatgpt_pet": "dragon", "gemini_pet": "gemini", "claude_pet": "claude"}
+    outlines = {"dragon": (0.0029, "#44265E"), "gemini": (0.003, "#21194B"), "claude": (0.0038, "#45190F")}
+    parser.add_argument("--outline-ratio", type=positive_float, help="override profile outline as a fraction of Y height")
+    parser.add_argument("--tone-profile", choices=("standard", "pale", "saturation-only", *presets.values()),
+                        help="defaults to the matching character preset, standard otherwise")
+    parser.add_argument("-b", "--brightness", type=positive_float, help="brightness gain (standard: 1.08, otherwise: 1.0)")
+    parser.add_argument("-s", "--saturation", type=positive_float, help="saturation gain (standard: 1.10, pale: 1.0, saturation-only: 1.12)")
+    parser.add_argument("-c", "--outline-color", type=srgb_hex_to_linear, help="override profile outline with an sRGB hex color")
     args = parser.parse_args()
 
     try:
@@ -470,7 +600,13 @@ def main():
         original = input_path.read_bytes()
         digest = hashlib.sha256(original).hexdigest()
         source = load_glb(original)
-        unlit, view_map = make_unlit(source, args.brightness, args.saturation)
+        profile = args.tone_profile or presets.get(args.output_prefix, "standard")
+        ratio, color = outlines.get(profile, (0.0055, "#1B264F"))
+        args.outline_ratio = args.outline_ratio or ratio
+        args.outline_color = args.outline_color or srgb_hex_to_linear(color)
+        brightness = args.brightness or (1.08 if profile == "standard" else 1.0)
+        saturation = args.saturation or {"standard": 1.10, "saturation-only": 1.12, "gemini": 1.14}.get(profile, 1.0)
+        unlit, view_map = make_unlit(source, brightness, saturation, profile=profile)
         toon = copy.deepcopy(unlit)
         dimensions = add_outline(toon, args.outline_ratio, args.outline_color)
         output_dir.mkdir(parents=True, exist_ok=True)

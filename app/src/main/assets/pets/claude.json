@@ -1,0 +1,19 @@
+{
+  "id": "claude-code",
+  "name": "Claude Code",
+  "glbPath": "models/claude_pet_toon.glb",
+  "targetHeightMeters": 0.1,
+  "defaultAnimation": "Idle",
+  "defaultHarnessTool": "claude_code",
+  "icon": "icons/claude_avatar.png",
+  "commonAnimations": {
+    "idle": "Idle",
+    "thinking": "Thinking",
+    "working": "Working",
+    "waiting": "Waiting",
+    "done": "Done",
+    "error": "Error",
+    "held": "Held"
+  },
+  "customConfig": {}
+}

@@ -3,6 +3,23 @@ import { test } from "node:test";
 import { adaptHook } from "../src/adapters.js";
 import { STATES } from "../src/protocol.js";
 
+test("Antigravity handles the six native events, cancellation and background work", () => {
+  for (const [hookEventName, extra, state] of [
+    ["SessionStart", {}, "idle"], ["PreInvocation", {}, "thinking"], ["PostInvocation", {}, "thinking"],
+    ["PreToolUse", { toolCall: { name: "run_command" } }, "working"],
+    ["PreToolUse", { toolCall: { name: "ask_question" } }, "waiting"],
+    ["PostToolUse", {}, "thinking"], ["PostToolUse", { error: "command failed" }, "error"],
+    ["Stop", { fullyIdle: false }, "working"], ["Stop", { terminationReason: "ERROR" }, "error"],
+    ["Stop", { terminationReason: "USER_CANCELED" }, "idle"], ["Stop", { fullyIdle: true }, "done"],
+  ]) {
+    const status = adaptHook("antigravity", { hookEventName, ...extra, tool: "codex", conversationId: "agy1" });
+    assert.equal(status.tool, "antigravity");
+    assert.equal(status.sessionId, "agy1");
+    assert.equal(status.state, state, hookEventName);
+  }
+  assert.equal(adaptHook("antigravity", { hookEventName: "Unsupported" }), null);
+});
+
 test("codex adapter supports hooks.json hook_event_name and legacy notify events", () => {
   const hookEvents = {
     SessionStart: "idle",

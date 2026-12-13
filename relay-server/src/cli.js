@@ -29,6 +29,8 @@ const DSH_MARKER_END = "# <<< spatialpet-hook <<<";
 const PACKAGE_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const DSH_PLUGIN_SOURCE = path.join(PACKAGE_ROOT, "integrations", "dsh", "spatialpet-hook.mjs");
 const HOOK_FORWARD_PATH = path.join(PACKAGE_ROOT, "bin", "hook-forward.mjs");
+const ANTIGRAVITY_GROUP = "spatialpet-relay";
+const ANTIGRAVITY_EVENTS = ["SessionStart", "PreInvocation", "PostInvocation", "PreToolUse", "PostToolUse", "Stop"];
 const SERVER_ENTRY_PATH = path.join(PACKAGE_ROOT, "src", "index.js");
 
 const CLAUDE_EVENTS = [
@@ -71,7 +73,8 @@ export function resolvePaths(env = process.env) {
   const claudeHome = env.CLAUDE_HOME || path.join(home, ".claude");
   const codexHome = env.CODEX_HOME || path.join(home, ".codex");
   const relayStateDir = env.SPATIALPET_RELAY_HOME?.trim() || path.join(home, ".spatialpet-relay");
-  return { home, dshHome, claudeHome, codexHome, relayStateDir };
+  const antigravityHome = env.ANTIGRAVITY_HOME || path.join(home, ".gemini");
+  return { home, dshHome, claudeHome, codexHome, antigravityHome, relayStateDir };
 }
 
 export function getLanIpv4Addresses() {
@@ -221,7 +224,11 @@ export function upsertDshPatchYaml(content, { relayUrl, timeoutMs = DEFAULT_TIME
 }
 
 function buildHookCommand(tool, relayUrl, hookForwardPath = HOOK_FORWARD_PATH) {
-  return `node ${JSON.stringify(path.resolve(hookForwardPath))} --tool ${tool} --url ${normalizeUrl(relayUrl)}`;
+  // Desktop apps launched at login may not inherit the installing shell's PATH.
+  const quote = (value) => process.platform === "win32"
+    ? `"${value}"`
+    : "'" + value.replaceAll("'", "'\\''") + "'";
+  return `${quote(process.execPath)} ${quote(path.resolve(hookForwardPath))} --tool ${tool} --url ${quote(normalizeUrl(relayUrl))}`;
 }
 
 function isSpatialPetHookCommand(hookItem, tool) {
@@ -342,11 +349,52 @@ export function uninstallDsh({ dshHome, profile = DEFAULT_PROFILE, dryRun = fals
   return { tool: "dsh", profileDir, pluginPath: pluginDest, patchPath, changed, dryRun };
 }
 
+// Antigravity groups hooks by name. Only tool events use nested matcher groups.
+function antigravityConfigPath(home) {
+  return path.join(home, "config", "hooks.json");
+}
+
+function hasAntigravity(home) {
+  return existsSync(antigravityConfigPath(home)) ||
+    ["antigravity", "antigravity-cli", "antigravity-ide", "antigravity-acp"]
+      .some(dir => existsSync(path.join(home, dir)));
+}
+
+function isAntigravityGroup(group) {
+  if (!group || typeof group !== "object") return false;
+  return Object.entries(group).every(([key, items]) => {
+    if (key === "enabled") return typeof items === "boolean";
+    if (!ANTIGRAVITY_EVENTS.includes(key) || !Array.isArray(items)) return false;
+    const handlers = items.flatMap(item => item?.hooks ?? [item]);
+    return handlers.length > 0 && handlers.every(item => isSpatialPetHookCommand(item, "antigravity"));
+  }) && ANTIGRAVITY_EVENTS.some(event => Object.hasOwn(group, event));
+}
+
+function updateAntigravityGroup(current, command) {
+  if (!current || typeof current !== "object" || Array.isArray(current)) {
+    throw new Error("Expected a named hook map in Antigravity hooks.json");
+  }
+  if (Object.hasOwn(current, ANTIGRAVITY_GROUP) && !isAntigravityGroup(current[ANTIGRAVITY_GROUP])) {
+    throw new Error("Antigravity hook name spatialpet-relay is already in use. Existing hooks preserved.");
+  }
+  const next = { ...current };
+  if (!command) {
+    delete next[ANTIGRAVITY_GROUP];
+    return next;
+  }
+  const handler = { type: "command", command, timeout: 3 };
+  next[ANTIGRAVITY_GROUP] = Object.fromEntries(ANTIGRAVITY_EVENTS.map(event =>
+    [event, event.endsWith("ToolUse") ? [{ matcher: "*", hooks: [handler] }] : [handler]]));
+  return next;
+}
+
 function setupJsonHooksTool({ tool, configPath, events, relayUrl, hookForwardPath, dryRun = false }) {
   const dir = path.dirname(configPath);
   const fileExists = existsSync(configPath);
   const current = readJsonFileOrDefault(configPath, {});
-  const next = mergeHooksConfig(current, { tool, events, relayUrl, hookForwardPath });
+  const next = tool === "antigravity"
+    ? updateAntigravityGroup(current, buildHookCommand(tool, relayUrl, hookForwardPath))
+    : mergeHooksConfig(current, { tool, events, relayUrl, hookForwardPath });
   const nextSerialized = `${JSON.stringify(next, null, 2)}\n`;
   const currentSerialized = fileExists ? readFileSync(configPath, "utf8") : "";
   const changed = !fileExists || currentSerialized !== nextSerialized;
@@ -372,7 +420,11 @@ function uninstallJsonHooksTool({ tool, configPath, deleteEmptyHooksKey, dryRun 
   }
   const currentSerialized = readFileSync(configPath, "utf8");
   const current = readJsonFileOrDefault(configPath, {});
-  const next = stripHooksConfig(current, tool, { deleteEmptyHooksKey });
+  if (tool === "antigravity" && !Object.hasOwn(current, ANTIGRAVITY_GROUP)) {
+    return { tool, configPath, changed: false, dryRun };
+  }
+  const next = tool === "antigravity" ? updateAntigravityGroup(current, null)
+    : stripHooksConfig(current, tool, { deleteEmptyHooksKey });
   const nextSerialized = `${JSON.stringify(next, null, 2)}\n`;
   const changed = currentSerialized !== nextSerialized;
   if (changed && !dryRun) {
@@ -421,15 +473,16 @@ export function uninstallCodex({ codexHome, dryRun = false }) {
   });
 }
 
-export function detectAvailableTools({ dshHome, claudeHome, codexHome, profile = DEFAULT_PROFILE }) {
+export function detectAvailableTools({ dshHome, claudeHome, codexHome, antigravityHome, profile = DEFAULT_PROFILE }) {
   const detected = [];
   if (existsSync(path.join(dshHome, "profiles", profile))) detected.push("dsh");
   if (existsSync(claudeHome)) detected.push("claude-code");
   if (existsSync(codexHome)) detected.push("codex");
+  if (antigravityHome && hasAntigravity(antigravityHome)) detected.push("antigravity");
   return detected;
 }
 
-export function inspectIntegrations({ dshHome, claudeHome, codexHome, profile = DEFAULT_PROFILE }) {
+export function inspectIntegrations({ dshHome, claudeHome, codexHome, antigravityHome, profile = DEFAULT_PROFILE }) {
   const dshProfileDir = path.join(dshHome, "profiles", profile);
   const dshPatchPath = path.join(dshProfileDir, "cordis.patch.yml");
   const dshPluginPath = path.join(dshProfileDir, "spatialpet-hook.mjs");
@@ -441,6 +494,7 @@ export function inspectIntegrations({ dshHome, claudeHome, codexHome, profile = 
 
   const codexConfigPath = path.join(codexHome, "hooks.json");
   const codexConfigured = hasConfiguredHooks(codexConfigPath, "codex");
+  const agyPath = antigravityConfigPath(antigravityHome);
 
   return {
     dsh: {
@@ -459,6 +513,11 @@ export function inspectIntegrations({ dshHome, claudeHome, codexHome, profile = 
       configured: codexConfigured,
       configPath: codexConfigPath,
     },
+    antigravity: {
+      present: hasAntigravity(antigravityHome),
+      configured: hasConfiguredHooks(agyPath, "antigravity"),
+      configPath: agyPath,
+    },
   };
 }
 
@@ -466,6 +525,11 @@ function hasConfiguredHooks(configPath, tool) {
   if (!existsSync(configPath)) return false;
   try {
     const parsed = readJsonFileOrDefault(configPath, {});
+    if (tool === "antigravity") {
+      const group = parsed?.[ANTIGRAVITY_GROUP];
+      return isAntigravityGroup(group) && group.enabled !== false &&
+        ANTIGRAVITY_EVENTS.every(event => Object.hasOwn(group, event));
+    }
     if (!parsed?.hooks || typeof parsed.hooks !== "object") return false;
     return Object.values(parsed.hooks).some(
       (groups) => Array.isArray(groups) && groups.some(
@@ -483,8 +547,9 @@ export function resolveSelectedTools(toolArg, paths, profile) {
     return detectAvailableTools({ ...paths, profile });
   }
   if (value === "all") {
-    return ["dsh", "claude-code", "codex"];
+    return ["dsh", "claude-code", "codex", "antigravity"];
   }
+  if (["antigravity", "agy", "google-antigravity"].includes(value)) return ["antigravity"];
   if (value === "dsh" || value === "claude-code" || value === "codex") {
     return [value];
   }
@@ -509,6 +574,10 @@ export function runSetup({
       results.push(setupClaudeCode({ claudeHome: paths.claudeHome, relayUrl: url, dryRun }));
     } else if (target === "codex") {
       results.push(setupCodex({ codexHome: paths.codexHome, relayUrl: url, dryRun }));
+    } else if (target === "antigravity") {
+      results.push(setupJsonHooksTool({
+        tool: target, configPath: antigravityConfigPath(paths.antigravityHome), relayUrl: url, dryRun,
+      }));
     }
   }
 
@@ -538,6 +607,10 @@ export function runUninstall({
       results.push(uninstallClaudeCode({ claudeHome: paths.claudeHome, dryRun }));
     } else if (target === "codex") {
       results.push(uninstallCodex({ codexHome: paths.codexHome, dryRun }));
+    } else if (target === "antigravity") {
+      results.push(uninstallJsonHooksTool({
+        tool: target, configPath: antigravityConfigPath(paths.antigravityHome), dryRun,
+      }));
     }
   }
 
@@ -927,12 +1000,14 @@ export async function runDoctor({ port, profile = DEFAULT_PROFILE, probe = false
     });
 
     if (probe) {
-      const hookProbeOk = await probeHookRoute(status.port);
-      checks.push({
-        name: "hook-route-probe",
-        ok: hookProbeOk,
-        detail: hookProbeOk ? "POST /api/hooks/dsh verified (non-polluting ignored probe)" : "Hook route probe failed",
-      });
+      for (const tool of configuredTools) {
+        const ok = await probeHookRoute(status.port, tool);
+        checks.push({
+          name: "hook-route-probe",
+          ok,
+          detail: `POST /api/hooks/${tool} ${ok ? "verified (ignored probe)" : "failed"}`,
+        });
+      }
     }
   }
 
@@ -964,9 +1039,9 @@ async function nextWsJson(ws) {
   return JSON.parse(data.toString("utf8"));
 }
 
-async function probeHookRoute(port) {
+async function probeHookRoute(port, tool) {
   try {
-    const res = await fetch(`http://127.0.0.1:${port}/api/hooks/dsh`, {
+    const res = await fetch(`http://127.0.0.1:${port}/api/hooks/${tool}`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ event: "doctor-probe-ignored" }),

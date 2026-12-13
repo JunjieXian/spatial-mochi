@@ -5,10 +5,17 @@ import com.sprixel.spatialpet.settings.CharacterSlot
 
 internal object CharacterRegistry {
     private val factories: Map<String, (CharacterSlot, PetProfileConfig, CharacterScene) -> CharacterBase> =
-        mapOf("deepseek" to ::DeepseekCharacter)
+        mapOf(
+            "deepseek" to ::DeepseekCharacter,
+            "codex" to ::GptCharacter,
+            "claude-code" to ::ClaudeCharacter,
+            "gemini" to ::GeminiCharacter,
+        )
 
-    fun supports(profileId: String): Boolean = profileId in factories
+    fun factoryFor(profileId: String) = factories[profileId]
+
+    fun supports(profileId: String): Boolean = factoryFor(profileId) != null
 
     fun create(slot: CharacterSlot, profile: PetProfileConfig, scene: CharacterScene): CharacterBase? =
-        factories[profile.id]?.invoke(slot, profile, scene)
+        factoryFor(profile.id)?.invoke(slot, profile, scene)
 }

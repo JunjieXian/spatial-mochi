@@ -33,6 +33,15 @@ def Xform "Root"
 
         over "Rug"
         {
+            quatf xformOp:orient = (1, 0, 0, 0) (
+                customData = {
+                    float3 euler = (0, 0, 0)
+                }
+            )
+            float3 xformOp:scale = (1.5, 1.5, 1)
+            double3 xformOp:translate = (-0.0000508427619934082, 0, 0)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient", "xformOp:scale"]
+
             over "Rug_Mesh"
             {
                 def SpatialComponent "CollisionComponent"
@@ -43,7 +52,7 @@ def Xform "Root"
                     def SpatialStruct "shapes0"
                     {
                         float3 center = (0, 0, 0.016077787)
-                        uint64 id = 11
+                        uint64 id = 31
                         uint64 info:typeId = 4878244361267076049
                         bool isConvexMesh = 1
                         quatf rotation = (1, 0, 0, 0)
@@ -74,6 +83,30 @@ def Xform "Root"
             }
         }
 
+        over "Mouse"
+        {
+            quatf xformOp:orient = (0.99902284, 0, 0, 0.04419573) (
+                customData = {
+                    float3 euler = (0, 0, 5.066108)
+                }
+            )
+            float3 xformOp:scale = (0.9999999, 0.9999999, 1)
+            double3 xformOp:translate = (1.5802488327026367, 0.6501681208610535, 0.5210000276565552)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient", "xformOp:scale"]
+        }
+
+        over "Book_Bottom"
+        {
+            quatf xformOp:orient = (0.9611025, 0, 0, 0.27619195) (
+                customData = {
+                    float3 euler = (0, 0, 32.06612)
+                }
+            )
+            float3 xformOp:scale = (0.99999994, 0.99999994, 1)
+            double3 xformOp:translate = (1.9438011646270752, 0.9148745536804199, 0.5185738801956177)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient", "xformOp:scale"]
+        }
+
         over "Plant"
         {
             quatf xformOp:orient = (1, 0, 0, 0) (
@@ -82,8 +115,20 @@ def Xform "Root"
                 }
             )
             float3 xformOp:scale = (1, 1, 1)
-            double3 xformOp:translate = (-1.2643208503723145, 0.6134006381034851, 0.020989850163459778)
+            double3 xformOp:translate = (-2.0381712913513184, 0.9580584168434143, 0.020989537239074707)
             uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient", "xformOp:scale"]
+
+            over "Plant_Mesh"
+            {
+                quatf xformOp:orient = (1, 0, 0, 0) (
+                    customData = {
+                        float3 euler = (0, 0, 0)
+                    }
+                )
+                float3 xformOp:scale = (1, 1, 1)
+                float3 xformOp:translate = (0, 0, 0)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient", "xformOp:scale"]
+            }
 
             def SpatialComponent "CollisionComponent"
             {
@@ -93,7 +138,7 @@ def Xform "Root"
                 def SpatialStruct "shapes0"
                 {
                     float3 center = (0, 0, 0.15)
-                    uint64 id = 12
+                    uint64 id = 32
                     uint64 info:typeId = 4878244361267076049
                     bool isConvexMesh = 1
                     quatf rotation = (1, 0, 0, 0)
@@ -110,8 +155,41 @@ def Xform "Root"
             }
         }
 
+        over "Mug"
+        {
+            quatf xformOp:orient = (0.99261624, 0, 0, -0.12129673) (
+                customData = {
+                    float3 euler = (0, 0, -13.933893)
+                }
+            )
+            float3 xformOp:scale = (1, 1, 1)
+            double3 xformOp:translate = (1.7901331186294556, 0.7504110336303711, 0.5209949016571045)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient", "xformOp:scale"]
+        }
+
+        over "Book_Top"
+        {
+            quatf xformOp:orient = (0.9453306, 0, 0, 0.32611352) (
+                customData = {
+                    float3 euler = (0, 0, 38.0661)
+                }
+            )
+            float3 xformOp:scale = (0.99999994, 0.99999994, 1)
+            double3 xformOp:translate = (1.9467813968658447, 0.9176864624023438, 0.5625737905502319)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient", "xformOp:scale"]
+        }
+
         over "Desk"
         {
+            quatf xformOp:orient = (0.99999976, 0, 0, 0.00057688734) (
+                customData = {
+                    float3 euler = (0, 0, 0.06610643)
+                }
+            )
+            float3 xformOp:scale = (1, 1, 1)
+            double3 xformOp:translate = (1.480087399482727, 0.7900533676147461, 0.021000146865844727)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient", "xformOp:scale"]
+
             over "Desk_Mesh"
             {
                 def SpatialComponent "CollisionComponent"
@@ -122,7 +200,7 @@ def Xform "Root"
                     def SpatialStruct "shapes0"
                     {
                         float3 center = (0, 0, 0.25)
-                        uint64 id = 13
+                        uint64 id = 33
                         uint64 info:typeId = 4878244361267076049
                         bool isConvexMesh = 1
                         quatf rotation = (1, 0, 0, 0)
@@ -142,6 +220,15 @@ def Xform "Root"
 
         over "Monitor"
         {
+            quatf xformOp:orient = (0.99999976, 0, 0, 0.00057688734) (
+                customData = {
+                    float3 euler = (0, 0, 0.06610643)
+                }
+            )
+            float3 xformOp:scale = (1, 1, 1)
+            double3 xformOp:translate = (1.429925799369812, 0.9299954771995544, 0.5210001468658447)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient", "xformOp:scale"]
+
             over "Monitor_Mesh"
             {
                 def SpatialComponent "CollisionComponent"
@@ -152,7 +239,7 @@ def Xform "Root"
                     def SpatialStruct "shapes0"
                     {
                         float3 center = (0, 0, 0.22749999)
-                        uint64 id = 14
+                        uint64 id = 34
                         uint64 info:typeId = 4878244361267076049
                         bool isConvexMesh = 1
                         quatf rotation = (1, 0, 0, 0)
@@ -172,6 +259,15 @@ def Xform "Root"
 
         over "Chair"
         {
+            quatf xformOp:orient = (0.9999943, 0, 0, -0.0033860148) (
+                customData = {
+                    float3 euler = (0, 0, -0.38800946)
+                }
+            )
+            float3 xformOp:scale = (0.9999999, 0.9999999, 1)
+            double3 xformOp:translate = (1.488294005393982, 0.12170317023992538, 0.021000146865844727)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient", "xformOp:scale"]
+
             over "Chair_Mesh"
             {
                 def SpatialComponent "CollisionComponent"
@@ -182,7 +278,7 @@ def Xform "Root"
                     def SpatialStruct "shapes0"
                     {
                         float3 center = (0, 0.01, 0.16)
-                        uint64 id = 15
+                        uint64 id = 35
                         uint64 info:typeId = 4878244361267076049
                         bool isConvexMesh = 1
                         quatf rotation = (1, 0, 0, 0)
@@ -200,7 +296,7 @@ def Xform "Root"
                     def SpatialStruct "shapes1"
                     {
                         float3 center = (0, -0.2, 0.433)
-                        uint64 id = 16
+                        uint64 id = 36
                         uint64 info:typeId = 4878244361267076049
                         bool isConvexMesh = 1
                         quatf rotation = (1, 0, 0, 0)
@@ -217,6 +313,18 @@ def Xform "Root"
                 }
             }
         }
+
+        over "Keyboard"
+        {
+            quatf xformOp:orient = (0.9998375, 0, 0, 0.018029211) (
+                customData = {
+                    float3 euler = (0, 0, 2.0661073)
+                }
+            )
+            float3 xformOp:scale = (1, 1, 1)
+            double3 xformOp:translate = (1.2902374267578125, 0.6598342657089233, 0.5210000276565552)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient", "xformOp:scale"]
+        }
     }
 
     def Xform "Anchor_PetProxy"
@@ -227,7 +335,7 @@ def Xform "Root"
             }
         )
         float3 xformOp:scale = (1, 1, 1)
-        float3 xformOp:translate = (0, 0, 0.04)
+        float3 xformOp:translate = (0, 0, 0.02)
         uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient", "xformOp:scale"]
 
         def SpatialCustomComponent "SpatialCustomComponent"

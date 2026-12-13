@@ -1,0 +1,19 @@
+{
+  "id": "gemini",
+  "name": "Gemini",
+  "glbPath": "models/gemini_pet_toon.glb",
+  "targetHeightMeters": 0.1,
+  "defaultAnimation": "Idle",
+  "defaultHarnessTool": "agy",
+  "icon": "icons/gemini_avatar.png",
+  "commonAnimations": {
+    "idle": "Idle",
+    "thinking": "Thinking",
+    "working": "Working",
+    "waiting": "Waiting",
+    "done": "Done",
+    "error": "Error",
+    "held": "Held"
+  },
+  "customConfig": {}
+}
