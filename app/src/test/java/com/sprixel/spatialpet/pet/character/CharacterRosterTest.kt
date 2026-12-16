@@ -28,7 +28,7 @@ class CharacterRosterTest {
         val slots = listOf(invalid, slot(1)) + (1..8).map { slot(it) }
         val selected = selectCharacterSlots(slots) { it.takeIf { value -> value.configPath == "pets/deepseek.json" } }
         assertEquals((1..MAX_CHARACTERS).map { slot(it) }, selected.map { it.value })
-        assertEquals(listOf(1, 3, 4, 5, 6), selected.map { it.index })
+        assertEquals(listOf(1, 3, 4, 5), selected.map { it.index })
         assertTrue(CharacterRegistry.supports("deepseek"))
         assertFalse(CharacterRegistry.supports("other"))
     }

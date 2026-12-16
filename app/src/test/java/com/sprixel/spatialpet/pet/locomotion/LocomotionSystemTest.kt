@@ -97,6 +97,30 @@ class LocomotionSystemTest {
     }
 
     @Test
+    fun arrivalAlignsExactlyAndWaitingTurnsInPlaceBeforeResuming() {
+        val state = LocomotionRuntimeState(bounds)
+        state.alignToAnchor(180f)
+        state.setMoveTarget(SpatialVec3(0.05f, bounds.floorY, 0f))
+        repeat(80) { state.advance() }
+        val desk = state.position
+        assertEquals(0.05f, desk.x, 0.00001f)
+        assertEquals(180f, kotlin.math.abs(state.yawDegrees), 0f)
+        state.setLookAtYaw(0f)
+        repeat(80) { state.advance() }
+        assertEquals(desk, state.position)
+        assertEquals(0f, state.yawDegrees, 2f)
+        state.alignToAnchor(180f)
+        repeat(80) { state.advance() }
+        assertEquals(desk, state.position)
+        assertEquals(180f, kotlin.math.abs(state.yawDegrees), 0f)
+        state.setMoveTarget(SpatialVec3(-0.05f, bounds.floorY, 0f))
+        state.alignToAnchor(118f)
+        repeat(80) { state.advance() }
+        assertEquals(118f, state.yawDegrees, 0f)
+        assertTrue(state.isPoseStable)
+    }
+
+    @Test
     fun movementUsesLiveSpeedAndTurnsTowardXZTarget() {
         val state = LocomotionRuntimeState(bounds)
         state.setLookAtYaw((-PI / 2).toFloat())

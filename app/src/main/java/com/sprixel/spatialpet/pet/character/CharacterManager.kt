@@ -130,6 +130,8 @@ internal class CharacterManager(
 
     fun find(entity: Entity): CharacterBase? = active.values.firstOrNull { it.entity == entity }
 
+    fun workerAt(index: Int): CharacterBase? = ordered.firstOrNull { it.index == index }
+
     fun beginGrab(character: CharacterBase) {
         settledOrder.remove(character.instanceId)
         lastAvoidanceFootprints = null
@@ -150,7 +152,7 @@ internal class CharacterManager(
 
     private fun occupied(character: CharacterBase): List<CharacterFootprint> =
         ordered.mapNotNull { other ->
-            if (other === character) null else other.motion()?.let { other.footprint(it.position) }
+            if (other === character) null else other.motion()?.let { other.footprint(other.reservedPosition ?: it.position) }
         }
 
     private fun updatePlacement() {
@@ -170,16 +172,17 @@ internal class CharacterManager(
             }
         }
         // A character scheduled to walk away reports once it arrives.
-        ordered.forEach { it.reportPose(onPoseChanged) }
+        ordered.forEach { it.updatePlacement(onPoseChanged, ::occupied) }
     }
 
     private fun startAvoidance(footprints: Map<String, CharacterFootprint>) {
-        val orderedIds = settledOrder.toList()
+        // Let the assigned worker keep its desk when an idle pet occupies it.
+        val orderedIds = settledOrder.sortedByDescending { active.getValue(it).occupiesDesk }
         for (index in orderedIds.lastIndex downTo 1) {
             val id = orderedIds[index]
             val character = active.getValue(id)
             val bounds = character.bounds ?: continue
-            if (!character.canWalk) continue
+            if (!character.canWalk || character.occupiesDesk) continue
             val footprint = footprints.getValue(id)
             val overlapsEarlier = orderedIds.take(index).any { footprint.overlaps(footprints.getValue(it)) }
             if (!overlapsEarlier) continue

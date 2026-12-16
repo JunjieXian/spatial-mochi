@@ -170,6 +170,10 @@ class LocomotionSystem : System() {
             states[entity]?.setLookAtYaw(targetYawRadians)
         }
 
+        internal fun alignToAnchor(entity: Entity, yawDegrees: Float) {
+            states[entity]?.alignToAnchor(yawDegrees)
+        }
+
         fun clearLookAtYaw(entity: Entity) {
             states[entity]?.clearLookAtYaw()
         }
@@ -217,6 +221,7 @@ internal class LocomotionRuntimeState(
     private var externalControlActive = false
     private var moveTarget: SpatialVec3? = null
     private var lookAtYawDegrees: Float? = null
+    private var anchorFacing = false
     private var grounded = false
     private var stationarySeconds = 0.0
 
@@ -265,10 +270,19 @@ internal class LocomotionRuntimeState(
 
     fun setLookAtYaw(targetYawRadians: Float) {
         if (!targetYawRadians.isFinite()) return
+        anchorFacing = false
         lookAtYawDegrees = ((targetYawRadians.toDouble() % (2.0 * PI)) * (180.0 / PI)).toFloat()
     }
 
+    // A fixed authored angle needs no viewer tracking dead zone.
+    fun alignToAnchor(yawDegrees: Float) {
+        if (!yawDegrees.isFinite()) return
+        anchorFacing = true
+        lookAtYawDegrees = PetLocomotionMath.normalizeAngleDegrees(yawDegrees)
+    }
+
     fun clearLookAtYaw() {
+        anchorFacing = false
         lookAtYawDegrees = null
     }
 
@@ -343,7 +357,11 @@ internal class LocomotionRuntimeState(
     }
 
     private fun turnToward(targetDegrees: Float?, dt: Float) {
-        if (targetDegrees == null || !isYawPending(targetDegrees)) return
+        if (targetDegrees == null) return
+        if (!isYawPending(targetDegrees)) {
+            if (anchorFacing && !hasMoveTarget && targetDegrees == lookAtYawDegrees) yawDegrees = targetDegrees
+            return
+        }
         yawDegrees = PetLocomotionMath.stepYawDamped(yawDegrees, targetDegrees, 7f, 180f, dt)
     }
 

@@ -1,6 +1,8 @@
 package com.sprixel.spatialpet.pet.network
 
 import com.sprixel.spatialpet.pet.state.PetState
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 
 /**
  * Resolves the single tool bound to a pet: component override takes priority over profile default.
@@ -38,10 +40,17 @@ class PetRelaySyncBridge<P>(
     private val dispatchToMain: (() -> Unit) -> Unit = { block -> block() },
     private val logger: (String) -> Unit = {},
     private val applyRemoteStatus: ((pet: P, status: RelayToolStatus) -> Unit)? = null,
+    private val onReminder: (pet: P, status: RelayToolStatus?) -> Unit = { _, _ -> },
 ) {
     private var bindings: List<RelayPetBinding<P>> = emptyList()
     private var connected: Boolean = false
-    private val latestStatuses = mutableMapOf<String, RelayToolStatus>()
+    private val liveTools = mutableMapOf<String, RelayToolStatus>()
+    private data class Episode(val state: PetState, val session: String)
+    private val episodes = mutableMapOf<String, Episode>()
+    private val notified = mutableMapOf<String, MutableSet<String>>()
+    private val activeReminders = mutableSetOf<String>()
+    private val states = MutableStateFlow<Map<String, PetState>>(emptyMap())
+    val workerStates: StateFlow<Map<String, PetState>> get() = states
 
     fun updateBindings(newBindings: List<RelayPetBinding<P>>) {
         val normalized =
@@ -56,13 +65,17 @@ class PetRelaySyncBridge<P>(
             }
         if (normalized == bindings) return
         val previousBindings = bindings.toSet()
+        for (binding in previousBindings - normalized.toSet()) {
+            cancelReminder(binding)
+        }
         bindings = normalized
         if (connected) sendRegister()
         for (binding in normalized) {
-            if (binding !in previousBindings) {
-                latestStatuses[binding.tool]?.let { applyStatus(binding, it) }
+            if (binding !in previousBindings && binding.tool in liveTools) {
+                deliver(binding)
             }
         }
+        publish()
     }
 
     fun clearBindings() {
@@ -77,17 +90,36 @@ class PetRelaySyncBridge<P>(
     }
 
     fun onDisconnected() {
-        dispatchToMain { connected = false }
+        dispatchToMain {
+            connected = false
+            clearLiveTasks()
+        }
+    }
+
+    /** Call on the main thread when changing servers or disabling relay sync. */
+    fun resetTasks() {
+        clearLiveTasks()
+        episodes.clear()
+        notified.clear()
+    }
+
+    private fun clearLiveTasks() {
+        for (binding in bindings) {
+            if (binding.tool in liveTools) clearStatus(binding)
+        }
+        liveTools.clear()
+        states.value = emptyMap()
     }
 
     fun onRawMessage(rawJson: String) {
         when (val message = parseIncomingMessage(rawJson)) {
             is RelayIncomingMessage.StateUpdate -> dispatchToMain {
                 val status = message.status
-                latestStatuses[status.tool] = status
+                record(status)
                 for (binding in bindings) {
-                    if (binding.tool == status.tool) applyStatus(binding, status)
+                    if (binding.tool == status.tool) deliver(binding)
                 }
+                publish()
             }
             is RelayIncomingMessage.Snapshot -> dispatchToMain { handleSnapshot(message.tools) }
             is RelayIncomingMessage.Pong -> Unit
@@ -100,20 +132,51 @@ class PetRelaySyncBridge<P>(
     }
 
     private fun handleSnapshot(tools: Map<String, RelayToolStatus>) {
+        val changed = tools.filter { (tool, status) -> liveTools[tool] != status }
+        changed.values.forEach(::record)
         for (binding in bindings) {
-            val latest = tools[binding.tool]
-            val previous = latestStatuses[binding.tool]
-            if (latest != previous) {
-                if (latest == null) {
-                    // A restarted relay can have an empty snapshot after a reconnect.
-                    applyStatus(binding, RelayToolStatus(tool = binding.tool, state = PetState.IDLE))
-                } else {
-                    applyStatus(binding, latest)
-                }
+            when {
+                binding.tool in changed -> deliver(binding)
+                binding.tool in liveTools && binding.tool !in tools -> clearStatus(binding)
             }
         }
-        latestStatuses.clear()
-        latestStatuses.putAll(tools)
+        episodes.keys.retainAll(tools.keys)
+        notified.keys.retainAll(tools.keys)
+        liveTools.keys.retainAll(tools.keys)
+        publish()
+    }
+
+    private fun record(status: RelayToolStatus) {
+        liveTools[status.tool] = status
+        // Keep only the reminder identity through reconnects, never the previous task text.
+        val episode = Episode(status.state, status.sessionId)
+        if (episodes.put(status.tool, episode) != episode) notified.remove(status.tool)
+    }
+
+    private fun publish() {
+        states.value = bindings.mapNotNull { binding ->
+            liveTools[binding.tool]?.let { binding.petId to it.state }
+        }.toMap()
+    }
+
+    private fun clearStatus(binding: RelayPetBinding<P>) {
+        cancelReminder(binding)
+        applyStatus(binding, RelayToolStatus(tool = binding.tool, state = PetState.IDLE))
+    }
+
+    private fun cancelReminder(binding: RelayPetBinding<P>) {
+        if (activeReminders.remove(binding.petId)) onReminder(binding.pet, null)
+    }
+
+    private fun deliver(binding: RelayPetBinding<P>) {
+        val status = liveTools.getValue(binding.tool)
+        applyStatus(binding, status)
+        if (status.state != PetState.WAITING && status.state != PetState.ERROR) {
+            cancelReminder(binding)
+        } else if (notified.getOrPut(binding.tool) { mutableSetOf() }.add(binding.petId)) {
+            activeReminders.add(binding.petId)
+            onReminder(binding.pet, status)
+        }
     }
 
     private fun applyStatus(binding: RelayPetBinding<P>, status: RelayToolStatus) {

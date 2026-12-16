@@ -171,7 +171,7 @@ class AppSettingsRepositoryTest {
     }
 
     @Test
-    fun addsUpToFiveCharactersAndGeneratesUniqueIdsOnCollisions() {
+    fun addsUpToFourCharactersAndGeneratesUniqueIdsOnCollisions() {
         val store = InMemorySettingsStore()
         val repo = repository(store, nextSeed = { -1 })
 
@@ -179,7 +179,7 @@ class AppSettingsRepositoryTest {
         repeat(MAX_CHARACTERS - 1) {
             assertNotNull(repo.addCharacter("asset:///pets/DeepSeek.json", "   "))
         }
-        assertNull(repo.addCharacter("pets/other.json"))
+        assertNull(repo.addCharacter("pets/deepseek.json"))
 
         val characters = repo.settings.value.characters
         val ids = characters.map { it.instanceId }
@@ -239,7 +239,7 @@ class AppSettingsRepositoryTest {
     }
 
     @Test
-    fun decodingDiscardsBadEntriesAndTruncatesAfterFiveValidUniqueCharacters() {
+    fun decodingDiscardsBadEntriesAndTruncatesAfterFourValidUniqueCharacters() {
         val store = InMemorySettingsStore()
         val first = savedCharacter(1)
         val corruptPose = JSONObject().put("x", "invalid")
@@ -255,7 +255,7 @@ class AppSettingsRepositoryTest {
         store.putString(AppSettingsRepository.KEY_CHARACTERS, data.toString())
 
         val characters = repository(store).settings.value.characters
-        assertEquals((1..5).map { "deepseek-0000000$it" }, characters.map { it.instanceId })
+        assertEquals((1..4).map { "deepseek-0000000$it" }, characters.map { it.instanceId })
         assertTrue(characters.all { it.harnessTool == "dsh" && it.pose == null })
         assertEquals(1, store.characterWrites)
     }

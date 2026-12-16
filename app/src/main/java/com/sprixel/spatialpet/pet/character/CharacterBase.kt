@@ -25,14 +25,18 @@ import com.sprixel.spatialpet.pet.interaction.InteractionHandler
 import com.sprixel.spatialpet.pet.interaction.InteractionTargetHandle
 import com.sprixel.spatialpet.pet.locomotion.CharacterFootprint
 import com.sprixel.spatialpet.pet.locomotion.CharacterMotion
+import com.sprixel.spatialpet.pet.locomotion.DeskTrip
 import com.sprixel.spatialpet.pet.locomotion.EditorSurfaceHeightQuery
 import com.sprixel.spatialpet.pet.locomotion.LocomotionSystem
 import com.sprixel.spatialpet.pet.locomotion.PetLocomotionMath
 import com.sprixel.spatialpet.pet.locomotion.PetVolumeBounds
+import com.sprixel.spatialpet.pet.locomotion.ReminderTrip
 import com.sprixel.spatialpet.pet.locomotion.SpatialVec3
 import com.sprixel.spatialpet.pet.locomotion.chooseCharacterSpawnPose
+import com.sprixel.spatialpet.pet.locomotion.chooseRelaxSpot
 import com.sprixel.spatialpet.pet.locomotion.hasCharacterPoseChanged
 import com.sprixel.spatialpet.pet.locomotion.toPose
+import com.sprixel.spatialpet.pet.locomotion.withOfficeFloor
 import com.sprixel.spatialpet.pet.network.RelayToolStatus
 import com.sprixel.spatialpet.pet.network.resolveBoundTool
 import com.sprixel.spatialpet.pet.scene.PetModelLoadState
@@ -44,6 +48,7 @@ import com.sprixel.spatialpet.settings.CharacterPose
 import com.sprixel.spatialpet.settings.CharacterSlot
 import com.sprixel.spatialpet.ui.HEAD_BUBBLE_PANEL_HEIGHT_DP
 import com.sprixel.spatialpet.ui.HEAD_BUBBLE_PANEL_WIDTH_DP
+import com.sprixel.spatialpet.ui.OFFICE_SUMMARY_LIFT_DP
 import com.sprixel.spatialpet.ui.PetHeadBubble
 import com.sprixel.spatialpet.ui.resolvePetBubbleUiState
 import kotlin.math.abs
@@ -60,7 +65,11 @@ internal class CharacterScene(
     val scope: CoroutineScope,
     val compositionContext: CompositionContext?,
     val parent: Entity,
+    val officeScale: Float,
     val anchorPose: CharacterPose,
+    val desks: Map<Int, CharacterPose>,
+    val relaxSpots: List<CharacterPose>,
+    val screens: Map<Int, Entity>,
     val agentTemplate: AgentStateComponent,
     val interactionTemplate: InteractionComponent,
     val locomotionTemplate: LocomotionComponent,
@@ -106,6 +115,11 @@ internal abstract class CharacterBase(
     private var viewerYawDegrees = 0f
     private var restoredAtViewerYaw: Float? = null
     private var lastReportedPose = slot.pose
+    private val reminder = ReminderTrip()
+    private val work = DeskTrip()
+    val occupiesDesk: Boolean get() = work.assigned != null
+    val reservedPosition: SpatialVec3? get() = reminder.destination ?: work.reserved
+    val desk: CharacterPose? get() = scene.desks[index]
     private var released = false
     var bounds: PetVolumeBounds? = null
         private set
@@ -168,21 +182,22 @@ internal abstract class CharacterBase(
             marginMeters = 0.001f,
             horizontalAnimPaddingMeters = 0.005f,
             verticalTopAnimPaddingMeters = 0.01f,
-        )
+        ).withOfficeFloor(scene.desks.values)
         bounds = nextBounds
         if (ready) {
             LocomotionSystem.setBounds(entity, nextBounds, surfaceQuery, onFrame)
             return
         }
         try {
+            val preferred = slot.pose?.takeIf { it.isFinite() } ?: desk
             val pose = chooseCharacterSpawnPose(
-                slot.pose, scene.anchorPose, nextBounds, maxOf(size.x, size.z), occupied(this),
+                preferred, scene.anchorPose, nextBounds, maxOf(size.x, size.z), occupied(this),
             )
             checkNotNull(entity.components[TransformComponent::class.java]).apply {
                 setPosition(Vector3(pose.x, pose.y, pose.z))
                 setEulerAngles(EulerAngles(0f, pose.yawDegrees, 0f))
             }
-            if (slot.pose?.isFinite() == true) restoredAtViewerYaw = viewerYawDegrees
+            if (preferred != null) restoredAtViewerYaw = viewerYawDegrees
             bubble = attachHeadBubble(size.y * 2f)
             target = scene.interaction.attachInteractable(entity, size, SpatialVec3(y = size.y))
             check(scene.parent.addChild(entity)) { "Could not attach character $instanceId to the scene." }
@@ -224,6 +239,8 @@ internal abstract class CharacterBase(
 
     fun beginGrab() {
         if (!ready) return
+        work.grab()
+        reminder.cancel()
         restoredAtViewerYaw = null
         LocomotionSystem.beginExternalControl(entity)
         machine.beginHold()
@@ -247,13 +264,19 @@ internal abstract class CharacterBase(
         if (harnessTool == resolved) return
         harnessTool = resolved
         agentComponent.harnessTool = resolved
+        work.reset()
         machine.resetHarnessState()
         refreshPlayback()
     }
 
     fun applyRemoteStatus(remote: RelayToolStatus) {
         if (!active || remote.tool != harnessTool || loadState == PetModelLoadState.FAILED) return
-        machine.applyRemoteState(remote.state, remote.detail, remote.tool)
+        work.update(remote.state)
+        if (remote.state == PetState.WAITING || remote.state == PetState.WORKING) {
+            reminder.cancel()
+        }
+        val summary = if (remote.state == PetState.WORKING) remote.detail.ifBlank { remote.event } else ""
+        machine.applyRemoteState(remote.state, summary, remote.tool)
         refreshPlayback()
     }
 
@@ -283,8 +306,20 @@ internal abstract class CharacterBase(
 
     private fun refreshLookDirection() {
         if (!ready) return
-        if (state == PetState.IDLE && restoredAtViewerYaw == null) {
-            LocomotionSystem.setLookAtYaw(entity, Math.toRadians(viewerYawDegrees.toDouble()).toFloat())
+        val anchor = work.assigned ?: work.resting
+        if (anchor != null && !work.facingViewer && !reminder.active) {
+            LocomotionSystem.alignToAnchor(entity, anchor.yawDegrees)
+            return
+        }
+        val yaw = when {
+            work.facingViewer -> viewerYawDegrees
+            reminder.atFront -> viewerYawDegrees
+            reminder.temporary -> reminder.returningYaw
+            state == PetState.IDLE && restoredAtViewerYaw == null -> viewerYawDegrees
+            else -> null
+        }
+        if (yaw != null) {
+            LocomotionSystem.setLookAtYaw(entity, Math.toRadians(yaw.toDouble()).toFloat())
         } else {
             LocomotionSystem.clearLookAtYaw(entity)
         }
@@ -297,8 +332,42 @@ internal abstract class CharacterBase(
         return CharacterFootprint(position, maxOf(size.x, size.z))
     }
 
-    fun reportPose(onPoseChanged: (String, CharacterPose) -> Unit) {
+    fun onReminder(remote: RelayToolStatus?) {
+        if (!active || !canWalk) return
+        if (remote == null) {
+            reminder.end()?.let(::moveTo)
+        } else if (remote.state == PetState.ERROR && state != PetState.HELD) {
+            reminder.request()
+        }
+    }
+
+    fun updatePlacement(
+        onPoseChanged: (String, CharacterPose) -> Unit,
+        occupied: (CharacterBase) -> List<CharacterFootprint>,
+    ) {
         val motion = motion() ?: return
+        // The first working snapshot may arrive before the model loads or during a grab.
+        if (canWalk) {
+            val destination = work.startBreak(state) {
+                chooseRelaxSpot(scene.relaxSpots, footprint(motion.position).radius, occupied(this))
+            } ?: work.destination(desk, held = state == PetState.HELD)
+            destination?.let { target ->
+                reminder.cancel()
+                moveTo(target)
+                return
+            }
+        }
+        if (reminder.active) {
+            if (reminder.atFront) return
+            val wasTemporary = reminder.temporary
+            val target = reminder.advance(motion, bounds ?: return, footprint(motion.position).radius) { occupied(this) }
+            if (target != null) moveTo(target)
+            if (reminder.temporary) return
+            if (wasTemporary) {
+                restoredAtViewerYaw = viewerYawDegrees
+                refreshLookDirection()
+            }
+        }
         if (!motion.isPoseStable) return
         val pose = motion.position.toPose(motion.yawDegrees)
         if (hasCharacterPoseChanged(lastReportedPose, pose)) {
@@ -349,8 +418,11 @@ internal abstract class CharacterBase(
         val panel = Entity()
         try {
             panel.setName("PetHeadBubble_${entity.id}")
+            val office = scene.desks.isNotEmpty()
             panel.components.set(TransformComponent().apply {
-                setPosition(Vector3(0f, heightMeters + 0.018f, 0f))
+                // Keep the bubble above the monitor row when looking down at the office.
+                val bubbleY = heightMeters + if (office) 0.070f else 0.018f
+                setPosition(Vector3(0f, bubbleY, 0f))
                 setScaleVector(Vector3.ONE)
             })
             panel.components.set(LookAtComponent().apply {
@@ -360,14 +432,15 @@ internal abstract class CharacterBase(
             })
             val density = context.resources.displayMetrics.density.takeIf { it > 0f } ?: 1f
             val width = (HEAD_BUBBLE_PANEL_WIDTH_DP * density).roundToInt().coerceAtLeast(1)
-            val height = (HEAD_BUBBLE_PANEL_HEIGHT_DP * density).roundToInt().coerceAtLeast(1)
+            val heightDp = HEAD_BUBBLE_PANEL_HEIGHT_DP + if (office) OFFICE_SUMMARY_LIFT_DP else 0f
+            val height = (heightDp * density).roundToInt().coerceAtLeast(1)
             val attachment = AttachmentPanelComponent(
                 context = context,
                 width = width,
                 height = height,
                 alignment = AttachmentPanelComponent.Alignment.BOTTOM_CENTER,
             ).content(scene.compositionContext) {
-                PetHeadBubble(uiState = resolvePetBubbleUiState(status))
+                PetHeadBubble(uiState = resolvePetBubbleUiState(status), office = office)
             }
             panel.components.set(attachment)
             check(entity.addChild(panel)) { "Could not attach bubble for $instanceId." }

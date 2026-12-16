@@ -96,11 +96,9 @@ internal fun normalizeBubbleDetail(rawDetail: String): String =
  * Maps the current [PetVisualStatus] into an overhead chat-bubble presentation model.
  *
  * [PetState.IDLE] and [PetState.HELD] stay hidden so the pet remains uncluttered when resting
- * or being dragged. All other states show an expressive emoji, concise title, and optional
- * single-line [detail] truncated with ellipsis in the UI.
+ * or being dragged. Only the working bubble includes task text.
  */
 fun resolvePetBubbleUiState(status: PetVisualStatus): PetBubbleUiState {
-    val detail = normalizeBubbleDetail(status.detail)
     return when (status.state) {
         PetState.IDLE,
         PetState.HELD,
@@ -112,7 +110,6 @@ fun resolvePetBubbleUiState(status: PetVisualStatus): PetBubbleUiState {
                 state = PetState.THINKING,
                 emoji = "💭",
                 title = "思考中",
-                detail = detail,
                 accent = PetBubbleAccent.INTERACTION,
                 motion = PetBubbleMotion.THINKING_DOTS,
             )
@@ -123,7 +120,7 @@ fun resolvePetBubbleUiState(status: PetVisualStatus): PetBubbleUiState {
                 state = PetState.WORKING,
                 emoji = "⚡",
                 title = "执行中",
-                detail = detail,
+                detail = normalizeBubbleDetail(status.detail),
                 accent = PetBubbleAccent.INTERACTION,
                 motion = PetBubbleMotion.WORKING_SPINNER,
             )
@@ -134,7 +131,6 @@ fun resolvePetBubbleUiState(status: PetVisualStatus): PetBubbleUiState {
                 state = PetState.WAITING,
                 emoji = "✋",
                 title = "等你确认",
-                detail = detail,
                 accent = PetBubbleAccent.ALERT,
                 motion = PetBubbleMotion.WAITING_PULSE,
             )
@@ -145,7 +141,6 @@ fun resolvePetBubbleUiState(status: PetVisualStatus): PetBubbleUiState {
                 state = PetState.DONE,
                 emoji = "✨",
                 title = "完成了",
-                detail = detail,
                 accent = PetBubbleAccent.PASSABLE,
                 motion = PetBubbleMotion.DONE_POP,
             )
@@ -156,7 +151,6 @@ fun resolvePetBubbleUiState(status: PetVisualStatus): PetBubbleUiState {
                 state = PetState.ERROR,
                 emoji = "😵",
                 title = "出错了",
-                detail = detail,
                 accent = PetBubbleAccent.ERROR,
                 motion = PetBubbleMotion.ERROR_SHAKE,
             )
@@ -167,7 +161,6 @@ fun resolvePetBubbleUiState(status: PetVisualStatus): PetBubbleUiState {
                 state = PetState.HAPPY,
                 emoji = "💖",
                 title = "好开心",
-                detail = detail,
                 accent = PetBubbleAccent.PASSABLE,
                 motion = PetBubbleMotion.HAPPY_BOUNCE,
             )
@@ -178,7 +171,6 @@ fun resolvePetBubbleUiState(status: PetVisualStatus): PetBubbleUiState {
                 state = PetState.SLEEPY,
                 emoji = "💤",
                 title = "打盹中",
-                detail = detail,
                 accent = PetBubbleAccent.NEUTRAL,
                 motion = PetBubbleMotion.SLEEPY_DRIFT,
             )
@@ -203,21 +195,25 @@ private fun PetState.bubbleTitleResOrNull(): Int? =
 /**
  * Pure-display overhead status bubble rendered inside a fixed-bounds
  * [com.pico.spatial.core.ecs.AttachmentPanelComponent] anchored with `BOTTOM_CENTER` above the
- * pet's head. Fixed outer bounds keep the native `ViewLink` surface stable across 1-line/2-line
+ * pet's head. Fixed outer bounds keep the native `ViewLink` surface stable across text
  * transitions and spring bounce offsets so multi-line content is never clipped. Built strictly on
  * PICO SpatialUI ([PicoTheme] and [Text], zero Material).
  */
-internal const val HEAD_BUBBLE_PANEL_WIDTH_DP = 200f
-internal const val HEAD_BUBBLE_PANEL_HEIGHT_DP = 88f
+internal const val HEAD_BUBBLE_PANEL_WIDTH_DP = 224f
+internal const val HEAD_BUBBLE_PANEL_HEIGHT_DP = 132f
+internal const val OFFICE_SUMMARY_LIFT_DP = 54f
 
 @Composable
-fun PetHeadBubble(uiState: PetBubbleUiState) {
+fun PetHeadBubble(uiState: PetBubbleUiState, office: Boolean = false) {
     // Fill the fixed AttachmentPanelComponent surface and reserve top/side headroom for bounce/shake.
     Box(
         modifier =
             Modifier
                 .fillMaxSize()
-                .padding(start = 8.dp, end = 8.dp, top = 10.dp),
+                .padding(
+                    start = 8.dp, end = 8.dp, top = 10.dp,
+                    bottom = if (office && uiState.detail.isNotEmpty()) OFFICE_SUMMARY_LIFT_DP.dp else 0.dp,
+                ),
         contentAlignment = Alignment.BottomCenter,
     ) {
         AnimatedVisibility(
@@ -249,7 +245,8 @@ fun PetHeadBubble(uiState: PetBubbleUiState) {
 @Composable
 private fun PetHeadBubbleCard(uiState: PetBubbleUiState) {
     val accentColor = resolveAccentColor(uiState.accent)
-    val surfaceColor = PicoTheme.colorScheme.fillPrimary.copy(alpha = 0.92f)
+    // Match the office ink and keep white text legible against the window and noticeboard.
+    val surfaceColor = Color(0xEE1B264F)
     val borderColor =
         when (uiState.accent) {
             PetBubbleAccent.ALERT,
@@ -303,7 +300,7 @@ private fun PetHeadBubbleCard(uiState: PetBubbleUiState) {
         Column(
             modifier =
                 Modifier
-                    .widthIn(min = 60.dp, max = 168.dp)
+                    .widthIn(min = 60.dp, max = 200.dp)
                     .clip(bubbleShape)
                     .background(surfaceColor)
                     .border(width = 1.dp, color = borderColor, shape = bubbleShape)
@@ -345,7 +342,7 @@ private fun PetHeadBubbleCard(uiState: PetBubbleUiState) {
                     text = uiState.detail,
                     style = PicoTheme.typography.bodySmall,
                     color = PicoTheme.colorScheme.labelPrimaryLight.copy(alpha = 0.80f),
-                    maxLines = 1,
+                    maxLines = 3,
                     overflow = TextOverflow.Ellipsis,
                 )
             }

@@ -46,9 +46,9 @@ google-services.json
 /relay-server/**/dist/
 /relay-server/**/build/
 /relay-server/**/.venv/
-/relay-server/**/__pycache__/
 /relay-server/**/.env
 /relay-server/**/.env.local
+__pycache__
 
 # >>> pico-cli managed: do not edit >>>
 /.agents/skills/pico-spatial-app-designer/

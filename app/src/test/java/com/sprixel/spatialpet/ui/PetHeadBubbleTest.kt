@@ -36,7 +36,7 @@ class PetHeadBubbleTest {
             assertEquals(state, resolved.state)
             assertEquals(emoji, resolved.emoji)
             assertEquals(motion, resolved.motion)
-            assertEquals("Step 1", resolved.detail)
+            assertEquals(if (state == PetState.WORKING) "Step 1" else "", resolved.detail)
         }
     }
 
@@ -64,7 +64,7 @@ class PetHeadBubbleTest {
         assertEquals(PetState.WORKING, bubble.state)
         assertEquals("Running tests", bubble.detail)
 
-        // Local HELD hides bubble even if remote updates arrive; release restores latest WAITING + detail
+        // Releasing restores WAITING without exposing the request.
         machine.beginHold()
         assertFalse(resolvePetBubbleUiState(machine.visualStatus).visible)
         machine.applyRemoteState(PetState.WAITING, detail = "Approve Bash?", tool = "codex")
@@ -74,14 +74,14 @@ class PetHeadBubbleTest {
         bubble = resolvePetBubbleUiState(machine.visualStatus)
         assertTrue(bubble.visible)
         assertEquals(PetState.WAITING, bubble.state)
-        assertEquals("Approve Bash?", bubble.detail)
+        assertEquals("", bubble.detail)
 
         // Remote DONE shows for 3.0s then auto-expires to IDLE (hidden)
         machine.applyRemoteState(PetState.DONE, detail = "All green", tool = "codex")
         bubble = resolvePetBubbleUiState(machine.visualStatus)
         assertTrue(bubble.visible)
         assertEquals(PetState.DONE, bubble.state)
-        assertEquals("All green", bubble.detail)
+        assertEquals("", bubble.detail)
 
         machine.tick(3.1f)
         bubble = resolvePetBubbleUiState(machine.visualStatus)

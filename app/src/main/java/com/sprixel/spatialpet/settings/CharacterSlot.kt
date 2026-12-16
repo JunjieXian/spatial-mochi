@@ -28,4 +28,4 @@ data class CharacterPose(
 }
 
 /** Maximum number of characters that may coexist in the container. */
-const val MAX_CHARACTERS: Int = 5
+const val MAX_CHARACTERS: Int = 4

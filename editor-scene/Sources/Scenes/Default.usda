@@ -12,7 +12,7 @@
 
 def Xform "Root"
 {
-    reorder nameChildren = ["Environment_v1", "Anchor_PetProxy"]
+    reorder nameChildren = ["Anchor_PetProxy", "Environment"]
     quatf xformOp:orient = (1, 0, 0, 0) (
         customData = {
             float3 euler = (0, 0, 0)
@@ -21,311 +21,6 @@ def Xform "Root"
     float3 xformOp:scale = (1, 1, 1)
     float3 xformOp:translate = (0, 0, 0)
     uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient", "xformOp:scale"]
-
-    def "Environment_v1" (
-        prepend references = @../Assets/ItemProps/Environment_v1.usdc@
-    )
-    {
-        quatf xformOp:orient = (0.7071068, -0.7071067, 0, 0)
-        float3 xformOp:scale = (0.12, 0.12, 0.12)
-        float3 xformOp:translate = (0, -0.2, 0)
-        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient", "xformOp:scale"]
-
-        over "Rug"
-        {
-            quatf xformOp:orient = (1, 0, 0, 0) (
-                customData = {
-                    float3 euler = (0, 0, 0)
-                }
-            )
-            float3 xformOp:scale = (1.5, 1.5, 1)
-            double3 xformOp:translate = (-0.0000508427619934082, 0, 0)
-            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient", "xformOp:scale"]
-
-            over "Rug_Mesh"
-            {
-                def SpatialComponent "CollisionComponent"
-                {
-                    uniform token info:id = "CollisionComponent"
-                    uint64 info:typeId = 10170138008305910195
-
-                    def SpatialStruct "shapes0"
-                    {
-                        float3 center = (0, 0, 0.016077787)
-                        uint64 id = 31
-                        uint64 info:typeId = 4878244361267076049
-                        bool isConvexMesh = 1
-                        quatf rotation = (1, 0, 0, 0)
-                        float3 size = (3.241919, 1.9420208, 0.032155573)
-                        token type = "BOX"
-
-                        def SpatialStruct "mesh"
-                        {
-                            uint64 info:typeId = 7578755580861454209
-                            uint64 parent_resource_id = 0
-                            uint64 resource_id = 0
-                        }
-                    }
-                }
-            }
-        }
-
-        over "_materials"
-        {
-            reorder nameChildren = ["Mat_Rug_Body", "Mat_Rug_Border", "Mat_Rug_Stitch", "Mat_Periwinkle_Blue", "Mat_Cream_Frame", "Mat_Book_Navy", "Mat_Book_Pages", "Mat_Book_GoldTrim", "Mat_Ceramic_Pot", "Mat_Plant_Soil", "Mat_Plant_Stem", "Mat_Plant_Leaf", "Mat_Mug_Water", "Mat_Book_Slate", "Mat_Wood_Honey", "Mat_SlateBlue_Foot", "Mat_Monitor_Screen", "Mat_UI_Gold", "Mat_UI_Badge", "Mat_UI_White", "Mat_UI_Bar", "Mat_Chair_Fabric", "Mat_Chair_Piping", "Mat_Keycap_Ivory", "Mat_Toon_Outline"]
-            over "Mat_Rug_Body" (
-                customData = {
-                    string renderQualityMode = "STANDARD"
-                    string shaderGraphGuid = "9e08790d-5754-43f6-9210-e4c4d0cfe496"
-                }
-            )
-            {
-            }
-        }
-
-        over "Mouse"
-        {
-            quatf xformOp:orient = (0.99902284, 0, 0, 0.04419573) (
-                customData = {
-                    float3 euler = (0, 0, 5.066108)
-                }
-            )
-            float3 xformOp:scale = (0.9999999, 0.9999999, 1)
-            double3 xformOp:translate = (1.5802488327026367, 0.6501681208610535, 0.5210000276565552)
-            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient", "xformOp:scale"]
-        }
-
-        over "Book_Bottom"
-        {
-            quatf xformOp:orient = (0.9611025, 0, 0, 0.27619195) (
-                customData = {
-                    float3 euler = (0, 0, 32.06612)
-                }
-            )
-            float3 xformOp:scale = (0.99999994, 0.99999994, 1)
-            double3 xformOp:translate = (1.9438011646270752, 0.9148745536804199, 0.5185738801956177)
-            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient", "xformOp:scale"]
-        }
-
-        over "Plant"
-        {
-            quatf xformOp:orient = (1, 0, 0, 0) (
-                customData = {
-                    float3 euler = (0, 0, 0)
-                }
-            )
-            float3 xformOp:scale = (1, 1, 1)
-            double3 xformOp:translate = (-2.0381712913513184, 0.9580584168434143, 0.020989537239074707)
-            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient", "xformOp:scale"]
-
-            over "Plant_Mesh"
-            {
-                quatf xformOp:orient = (1, 0, 0, 0) (
-                    customData = {
-                        float3 euler = (0, 0, 0)
-                    }
-                )
-                float3 xformOp:scale = (1, 1, 1)
-                float3 xformOp:translate = (0, 0, 0)
-                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient", "xformOp:scale"]
-            }
-
-            def SpatialComponent "CollisionComponent"
-            {
-                uniform token info:id = "CollisionComponent"
-                uint64 info:typeId = 10170138008305910195
-
-                def SpatialStruct "shapes0"
-                {
-                    float3 center = (0, 0, 0.15)
-                    uint64 id = 32
-                    uint64 info:typeId = 4878244361267076049
-                    bool isConvexMesh = 1
-                    quatf rotation = (1, 0, 0, 0)
-                    float3 size = (0.4, 0.4, 0.3)
-                    token type = "BOX"
-
-                    def SpatialStruct "mesh"
-                    {
-                        uint64 info:typeId = 7578755580861454209
-                        uint64 parent_resource_id = 0
-                        uint64 resource_id = 0
-                    }
-                }
-            }
-        }
-
-        over "Mug"
-        {
-            quatf xformOp:orient = (0.99261624, 0, 0, -0.12129673) (
-                customData = {
-                    float3 euler = (0, 0, -13.933893)
-                }
-            )
-            float3 xformOp:scale = (1, 1, 1)
-            double3 xformOp:translate = (1.7901331186294556, 0.7504110336303711, 0.5209949016571045)
-            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient", "xformOp:scale"]
-        }
-
-        over "Book_Top"
-        {
-            quatf xformOp:orient = (0.9453306, 0, 0, 0.32611352) (
-                customData = {
-                    float3 euler = (0, 0, 38.0661)
-                }
-            )
-            float3 xformOp:scale = (0.99999994, 0.99999994, 1)
-            double3 xformOp:translate = (1.9467813968658447, 0.9176864624023438, 0.5625737905502319)
-            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient", "xformOp:scale"]
-        }
-
-        over "Desk"
-        {
-            quatf xformOp:orient = (0.99999976, 0, 0, 0.00057688734) (
-                customData = {
-                    float3 euler = (0, 0, 0.06610643)
-                }
-            )
-            float3 xformOp:scale = (1, 1, 1)
-            double3 xformOp:translate = (1.480087399482727, 0.7900533676147461, 0.021000146865844727)
-            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient", "xformOp:scale"]
-
-            over "Desk_Mesh"
-            {
-                def SpatialComponent "CollisionComponent"
-                {
-                    uniform token info:id = "CollisionComponent"
-                    uint64 info:typeId = 10170138008305910195
-
-                    def SpatialStruct "shapes0"
-                    {
-                        float3 center = (0, 0, 0.25)
-                        uint64 id = 33
-                        uint64 info:typeId = 4878244361267076049
-                        bool isConvexMesh = 1
-                        quatf rotation = (1, 0, 0, 0)
-                        float3 size = (1.2800001, 0.66, 0.5)
-                        token type = "BOX"
-
-                        def SpatialStruct "mesh"
-                        {
-                            uint64 info:typeId = 7578755580861454209
-                            uint64 parent_resource_id = 0
-                            uint64 resource_id = 0
-                        }
-                    }
-                }
-            }
-        }
-
-        over "Monitor"
-        {
-            quatf xformOp:orient = (0.99999976, 0, 0, 0.00057688734) (
-                customData = {
-                    float3 euler = (0, 0, 0.06610643)
-                }
-            )
-            float3 xformOp:scale = (1, 1, 1)
-            double3 xformOp:translate = (1.429925799369812, 0.9299954771995544, 0.5210001468658447)
-            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient", "xformOp:scale"]
-
-            over "Monitor_Mesh"
-            {
-                def SpatialComponent "CollisionComponent"
-                {
-                    uniform token info:id = "CollisionComponent"
-                    uint64 info:typeId = 10170138008305910195
-
-                    def SpatialStruct "shapes0"
-                    {
-                        float3 center = (0, 0, 0.22749999)
-                        uint64 id = 34
-                        uint64 info:typeId = 4878244361267076049
-                        bool isConvexMesh = 1
-                        quatf rotation = (1, 0, 0, 0)
-                        float3 size = (0.52, 0.145, 0.45499998)
-                        token type = "BOX"
-
-                        def SpatialStruct "mesh"
-                        {
-                            uint64 info:typeId = 7578755580861454209
-                            uint64 parent_resource_id = 0
-                            uint64 resource_id = 0
-                        }
-                    }
-                }
-            }
-        }
-
-        over "Chair"
-        {
-            quatf xformOp:orient = (0.9999943, 0, 0, -0.0033860148) (
-                customData = {
-                    float3 euler = (0, 0, -0.38800946)
-                }
-            )
-            float3 xformOp:scale = (0.9999999, 0.9999999, 1)
-            double3 xformOp:translate = (1.488294005393982, 0.12170317023992538, 0.021000146865844727)
-            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient", "xformOp:scale"]
-
-            over "Chair_Mesh"
-            {
-                def SpatialComponent "CollisionComponent"
-                {
-                    uniform token info:id = "CollisionComponent"
-                    uint64 info:typeId = 10170138008305910195
-
-                    def SpatialStruct "shapes0"
-                    {
-                        float3 center = (0, 0.01, 0.16)
-                        uint64 id = 35
-                        uint64 info:typeId = 4878244361267076049
-                        bool isConvexMesh = 1
-                        quatf rotation = (1, 0, 0, 0)
-                        float3 size = (0.42, 0.46, 0.32)
-                        token type = "BOX"
-
-                        def SpatialStruct "mesh"
-                        {
-                            uint64 info:typeId = 7578755580861454209
-                            uint64 parent_resource_id = 0
-                            uint64 resource_id = 0
-                        }
-                    }
-
-                    def SpatialStruct "shapes1"
-                    {
-                        float3 center = (0, -0.2, 0.433)
-                        uint64 id = 36
-                        uint64 info:typeId = 4878244361267076049
-                        bool isConvexMesh = 1
-                        quatf rotation = (1, 0, 0, 0)
-                        float3 size = (0.42, 0.1, 0.26)
-                        token type = "BOX"
-
-                        def SpatialStruct "mesh"
-                        {
-                            uint64 info:typeId = 7578755580861454209
-                            uint64 parent_resource_id = 0
-                            uint64 resource_id = 0
-                        }
-                    }
-                }
-            }
-        }
-
-        over "Keyboard"
-        {
-            quatf xformOp:orient = (0.9998375, 0, 0, 0.018029211) (
-                customData = {
-                    float3 euler = (0, 0, 2.0661073)
-                }
-            )
-            float3 xformOp:scale = (1, 1, 1)
-            double3 xformOp:translate = (1.2902374267578125, 0.6598342657089233, 0.5210000276565552)
-            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient", "xformOp:scale"]
-        }
-    }
 
     def Xform "Anchor_PetProxy"
     {
@@ -342,6 +37,1215 @@ def Xform "Root"
         {
             uniform token info:id = "SpatialCustomComponent"
             string jsonPayload = '{"components":[{"data":{"configPath":"pets/deepseek.json","harnessTool":"","initialState":"IDLE"},"packageName":"com.sprixel.spatialpet.pet.components","type":"AgentStateComponent"},{"data":{"grabEnabled":true,"touchEnabled":true},"packageName":"com.sprixel.spatialpet.pet.components","type":"InteractionComponent"},{"data":{"gravity":4.199999809265137,"gravityEnabled":true,"moveSpeed":0.23999999463558197},"packageName":"com.sprixel.spatialpet.pet.components","type":"LocomotionComponent"}]}'
+        }
+    }
+
+    def Xform "Environment"
+    {
+        reorder nameChildren = ["Workspace", "Lounge", "Floor", "Root_Relax"]
+        quatf xformOp:orient = (1, 0, 0, 0) (
+            customData = {
+                float3 euler = (0, 0, 0)
+            }
+        )
+        float3 xformOp:scale = (0.7, 0.7, 0.7)
+        float3 xformOp:translate = (0, -0.07, 0)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient", "xformOp:scale"]
+
+        def Xform "Workspace"
+        {
+            reorder nameChildren = ["Station_01", "Station_02", "Station_03", "Station_04", "DenimMat", "SupplyCart", "CourierBot"]
+            quatf xformOp:orient = (1, 0, 0, 0) (
+                customData = {
+                    float3 euler = (0, 0, 0)
+                }
+            )
+            float3 xformOp:scale = (1, 1, 1)
+            float3 xformOp:translate = (0, 0, 0)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient", "xformOp:scale"]
+
+            def Xform "Station_01"
+            {
+                reorder nameChildren = ["Desk", "MonitorApricot", "Keyboard", "Mouse", "Coffee", "PadApricot"]
+                quatf xformOp:orient = (1, 0, 0, 0) (
+                    customData = {
+                        float3 euler = (0, 0, 0)
+                    }
+                )
+                float3 xformOp:scale = (1, 1, 1)
+                float3 xformOp:translate = (-0.3, -0.182, -0.16)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient", "xformOp:scale"]
+
+                def "Desk" (
+                    prepend references = @../Assets/OpenStudio/Desk.usdc@
+                )
+                {
+                    quatf xformOp:orient = (1, 0, 0, 0) (
+                        customData = {
+                            float3 euler = (0, 0, 0)
+                        }
+                    )
+                    float3 xformOp:scale = (1, 1, 1)
+                    float3 xformOp:translate = (0, 0.0016, 0)
+                    uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient", "xformOp:scale"]
+
+                    def SpatialComponent "CollisionComponent"
+                    {
+                        uniform token info:id = "CollisionComponent"
+                        uint64 info:typeId = 10170138008305910195
+
+                        def SpatialStruct "shapes0"
+                        {
+                            float3 center = (0.000494197, 0.029549867, 0)
+                            uint64 id = 284
+                            uint64 info:typeId = 4878244361267076049
+                            bool isConvexMesh = 1
+                            quatf rotation = (1, 0, 0, 0)
+                            float3 size = (0.117210895, 0.059099734, 0.08475451)
+                            token type = "BOX"
+
+                            def SpatialStruct "mesh"
+                            {
+                                uint64 info:typeId = 7578755580861454209
+                                uint64 parent_resource_id = 0
+                                uint64 resource_id = 0
+                            }
+                        }
+                    }
+                }
+
+                def "MonitorApricot" (
+                    prepend references = @../Assets/OpenStudio/MonitorApricot.usdc@
+                )
+                {
+                    reorder nameChildren = ["Body", "Looks", "Outline", "Screen_01"]
+                    quatf xformOp:orient = (1, 0, 0, 0) (
+                        customData = {
+                            float3 euler = (0, 0, 0)
+                        }
+                    )
+                    float3 xformOp:scale = (1, 1, 1)
+                    float3 xformOp:translate = (0, 0.0596, -0.008)
+                    uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient", "xformOp:scale"]
+
+                    def Xform "Screen_01"
+                    {
+                        quatf xformOp:orient = (1, 0, 0, 0) (
+                            customData = {
+                                float3 euler = (0, 0, 0)
+                            }
+                        )
+                        float3 xformOp:scale = (1, 1, 1)
+                        float3 xformOp:translate = (0, 0.046, 0.013)
+                        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient", "xformOp:scale"]
+                    }
+                }
+
+                def "Keyboard" (
+                    prepend references = @../Assets/OpenStudio/Keyboard.usdc@
+                )
+                {
+                    quatf xformOp:orient = (1, 0, 0, 0) (
+                        customData = {
+                            float3 euler = (0, 0, 0)
+                        }
+                    )
+                    float3 xformOp:scale = (1, 1, 1)
+                    float3 xformOp:translate = (0, 0.0596, 0.026)
+                    uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient", "xformOp:scale"]
+                }
+
+                def "Mouse" (
+                    prepend references = @../Assets/OpenStudio/Mouse.usdc@
+                )
+                {
+                    quatf xformOp:orient = (1, 0, 0, 0) (
+                        customData = {
+                            float3 euler = (0, 0, 0)
+                        }
+                    )
+                    float3 xformOp:scale = (1, 1, 1)
+                    float3 xformOp:translate = (0.036, 0.0596, 0.026)
+                    uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient", "xformOp:scale"]
+                }
+
+                def "Coffee" (
+                    prepend references = @../Assets/OpenStudio/Coffee.usdc@
+                )
+                {
+                    quatf xformOp:orient = (1, 0, 0, 0) (
+                        customData = {
+                            float3 euler = (0, 0, 0)
+                        }
+                    )
+                    float3 xformOp:scale = (1, 1, 1)
+                    float3 xformOp:translate = (-0.041, 0.0596, 0.025)
+                    uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient", "xformOp:scale"]
+                }
+
+                def "PadApricot" (
+                    prepend references = @../Assets/OpenStudio/PadApricot.usdc@
+                )
+                {
+                    reorder nameChildren = ["Body", "Looks", "Worker_01"]
+                    quatf xformOp:orient = (1, 0, 0, 0) (
+                        customData = {
+                            float3 euler = (0, 0, 0)
+                        }
+                    )
+                    float3 xformOp:scale = (1, 1, 1)
+                    float3 xformOp:translate = (0, 0.0015999973, 0.094799496)
+                    uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient", "xformOp:scale"]
+
+                    def Xform "Worker_01"
+                    {
+                        quatf xformOp:orient = (-4.371139e-8, 0, 1, 0) (
+                            customData = {
+                                float3 euler = (0, 180, 0)
+                            }
+                        )
+                        float3 xformOp:scale = (1, 1, 1)
+                        float3 xformOp:translate = (0, 0, 0)
+                        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient", "xformOp:scale"]
+                    }
+                }
+            }
+
+            def Xform "Station_02"
+            {
+                quatf xformOp:orient = (1, 0, 0, 0) (
+                    customData = {
+                        float3 euler = (0, 0, 0)
+                    }
+                )
+                float3 xformOp:scale = (1, 1, 1)
+                float3 xformOp:translate = (-0.14, -0.182, -0.16)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient", "xformOp:scale"]
+
+                def "Desk" (
+                    prepend references = @../Assets/OpenStudio/Desk.usdc@
+                )
+                {
+                    quatf xformOp:orient = (1, 0, 0, 0) (
+                        customData = {
+                            float3 euler = (0, 0, 0)
+                        }
+                    )
+                    float3 xformOp:scale = (1, 1, 1)
+                    float3 xformOp:translate = (0, 0.0016, 0)
+                    uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient", "xformOp:scale"]
+
+                    def SpatialComponent "CollisionComponent"
+                    {
+                        uniform token info:id = "CollisionComponent"
+                        uint64 info:typeId = 10170138008305910195
+
+                        def SpatialStruct "shapes0"
+                        {
+                            float3 center = (0.000494197, 0.029549867, 0)
+                            uint64 id = 285
+                            uint64 info:typeId = 4878244361267076049
+                            bool isConvexMesh = 1
+                            quatf rotation = (1, 0, 0, 0)
+                            float3 size = (0.117210895, 0.059099734, 0.08475451)
+                            token type = "BOX"
+
+                            def SpatialStruct "mesh"
+                            {
+                                uint64 info:typeId = 7578755580861454209
+                                uint64 parent_resource_id = 0
+                                uint64 resource_id = 0
+                            }
+                        }
+                    }
+                }
+
+                def "MonitorHoney" (
+                    prepend references = @../Assets/OpenStudio/MonitorHoney.usdc@
+                )
+                {
+                    reorder nameChildren = ["Body", "Looks", "Outline", "Screen_02"]
+                    quatf xformOp:orient = (1, 0, 0, 0) (
+                        customData = {
+                            float3 euler = (0, 0, 0)
+                        }
+                    )
+                    float3 xformOp:scale = (1, 1, 1)
+                    float3 xformOp:translate = (0, 0.0596, -0.008)
+                    uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient", "xformOp:scale"]
+
+                    def Xform "Screen_02"
+                    {
+                        quatf xformOp:orient = (1, 0, 0, 0) (
+                            customData = {
+                                float3 euler = (0, 0, 0)
+                            }
+                        )
+                        float3 xformOp:scale = (1, 1, 1)
+                        float3 xformOp:translate = (0, 0.046, 0.013)
+                        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient", "xformOp:scale"]
+                    }
+                }
+
+                def "Keyboard" (
+                    prepend references = @../Assets/OpenStudio/Keyboard.usdc@
+                )
+                {
+                    quatf xformOp:orient = (1, 0, 0, 0) (
+                        customData = {
+                            float3 euler = (0, 0, 0)
+                        }
+                    )
+                    float3 xformOp:scale = (1, 1, 1)
+                    float3 xformOp:translate = (0, 0.0596, 0.026)
+                    uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient", "xformOp:scale"]
+                }
+
+                def "Mouse" (
+                    prepend references = @../Assets/OpenStudio/Mouse.usdc@
+                )
+                {
+                    quatf xformOp:orient = (1, 0, 0, 0) (
+                        customData = {
+                            float3 euler = (0, 0, 0)
+                        }
+                    )
+                    float3 xformOp:scale = (1, 1, 1)
+                    float3 xformOp:translate = (0.036, 0.0596, 0.026)
+                    uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient", "xformOp:scale"]
+                }
+
+                def "Notes" (
+                    prepend references = @../Assets/OpenStudio/Notes.usdc@
+                )
+                {
+                    quatf xformOp:orient = (1, 0, 0, 0) (
+                        customData = {
+                            float3 euler = (0, 0, 0)
+                        }
+                    )
+                    float3 xformOp:scale = (1, 1, 1)
+                    float3 xformOp:translate = (-0.041, 0.0596, 0.025)
+                    uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient", "xformOp:scale"]
+                }
+
+                def "PadHoney" (
+                    prepend references = @../Assets/OpenStudio/PadHoney.usdc@
+                )
+                {
+                    reorder nameChildren = ["Body", "Looks", "Worker_02"]
+                    quatf xformOp:orient = (1, 0, 0, 0) (
+                        customData = {
+                            float3 euler = (0, 0, 0)
+                        }
+                    )
+                    float3 xformOp:scale = (1, 1, 1)
+                    float3 xformOp:translate = (0, 0.0015999973, 0.094799496)
+                    uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient", "xformOp:scale"]
+
+                    def Xform "Worker_02"
+                    {
+                        quatf xformOp:orient = (-4.371139e-8, 0, 1, 0) (
+                            customData = {
+                                float3 euler = (0, 180, 0)
+                            }
+                        )
+                        float3 xformOp:scale = (1, 1, 1)
+                        float3 xformOp:translate = (0, 0, 0)
+                        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient", "xformOp:scale"]
+                    }
+                }
+            }
+
+            def Xform "Station_03"
+            {
+                quatf xformOp:orient = (1, 0, 0, 0) (
+                    customData = {
+                        float3 euler = (0, 0, 0)
+                    }
+                )
+                float3 xformOp:scale = (1, 1, 1)
+                float3 xformOp:translate = (-0.3, -0.182, 0.06)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient", "xformOp:scale"]
+
+                def "Desk" (
+                    prepend references = @../Assets/OpenStudio/Desk.usdc@
+                )
+                {
+                    quatf xformOp:orient = (1, 0, 0, 0) (
+                        customData = {
+                            float3 euler = (0, 0, 0)
+                        }
+                    )
+                    float3 xformOp:scale = (1, 1, 1)
+                    float3 xformOp:translate = (0, 0.0016, 0)
+                    uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient", "xformOp:scale"]
+
+                    def SpatialComponent "CollisionComponent"
+                    {
+                        uniform token info:id = "CollisionComponent"
+                        uint64 info:typeId = 10170138008305910195
+
+                        def SpatialStruct "shapes0"
+                        {
+                            float3 center = (0.000494197, 0.029549867, 0)
+                            uint64 id = 286
+                            uint64 info:typeId = 4878244361267076049
+                            bool isConvexMesh = 1
+                            quatf rotation = (1, 0, 0, 0)
+                            float3 size = (0.117210895, 0.059099734, 0.08475451)
+                            token type = "BOX"
+
+                            def SpatialStruct "mesh"
+                            {
+                                uint64 info:typeId = 7578755580861454209
+                                uint64 parent_resource_id = 0
+                                uint64 resource_id = 0
+                            }
+                        }
+                    }
+                }
+
+                def "MonitorLagoon" (
+                    prepend references = @../Assets/OpenStudio/MonitorLagoon.usdc@
+                )
+                {
+                    reorder nameChildren = ["Body", "Looks", "Outline", "Screen_03"]
+                    quatf xformOp:orient = (1, 0, 0, 0) (
+                        customData = {
+                            float3 euler = (0, 0, 0)
+                        }
+                    )
+                    float3 xformOp:scale = (1, 1, 1)
+                    float3 xformOp:translate = (0, 0.0596, -0.008)
+                    uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient", "xformOp:scale"]
+
+                    def Xform "Screen_03"
+                    {
+                        quatf xformOp:orient = (1, 0, 0, 0) (
+                            customData = {
+                                float3 euler = (0, 0, 0)
+                            }
+                        )
+                        float3 xformOp:scale = (1, 1, 1)
+                        float3 xformOp:translate = (0, 0.046, 0.013)
+                        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient", "xformOp:scale"]
+                    }
+                }
+
+                def "Keyboard" (
+                    prepend references = @../Assets/OpenStudio/Keyboard.usdc@
+                )
+                {
+                    quatf xformOp:orient = (1, 0, 0, 0) (
+                        customData = {
+                            float3 euler = (0, 0, 0)
+                        }
+                    )
+                    float3 xformOp:scale = (1, 1, 1)
+                    float3 xformOp:translate = (0, 0.0596, 0.026)
+                    uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient", "xformOp:scale"]
+                }
+
+                def "Mouse" (
+                    prepend references = @../Assets/OpenStudio/Mouse.usdc@
+                )
+                {
+                    quatf xformOp:orient = (1, 0, 0, 0) (
+                        customData = {
+                            float3 euler = (0, 0, 0)
+                        }
+                    )
+                    float3 xformOp:scale = (1, 1, 1)
+                    float3 xformOp:translate = (0.036, 0.0596, 0.026)
+                    uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient", "xformOp:scale"]
+                }
+
+                def "PencilPot" (
+                    prepend references = @../Assets/OpenStudio/PencilPot.usdc@
+                )
+                {
+                    quatf xformOp:orient = (1, 0, 0, 0) (
+                        customData = {
+                            float3 euler = (0, 0, 0)
+                        }
+                    )
+                    float3 xformOp:scale = (1, 1, 1)
+                    float3 xformOp:translate = (-0.041, 0.0596, 0.025)
+                    uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient", "xformOp:scale"]
+                }
+
+                def "PadLagoon" (
+                    prepend references = @../Assets/OpenStudio/PadLagoon.usdc@
+                )
+                {
+                    reorder nameChildren = ["Body", "Looks", "Worker_03"]
+                    quatf xformOp:orient = (1, 0, 0, 0) (
+                        customData = {
+                            float3 euler = (0, 0, 0)
+                        }
+                    )
+                    float3 xformOp:scale = (1, 1, 1)
+                    float3 xformOp:translate = (0, 0.0015999973, 0.09166105)
+                    uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient", "xformOp:scale"]
+
+                    def Xform "Worker_03"
+                    {
+                        quatf xformOp:orient = (-4.371139e-8, 0, 1, 0) (
+                            customData = {
+                                float3 euler = (0, 180, 0)
+                            }
+                        )
+                        float3 xformOp:scale = (1, 1, 1)
+                        float3 xformOp:translate = (0, 0, 0)
+                        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient", "xformOp:scale"]
+                    }
+                }
+            }
+
+            def Xform "Station_04"
+            {
+                quatf xformOp:orient = (1, 0, 0, 0) (
+                    customData = {
+                        float3 euler = (0, 0, 0)
+                    }
+                )
+                float3 xformOp:scale = (1, 1, 1)
+                float3 xformOp:translate = (-0.14, -0.182, 0.06)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient", "xformOp:scale"]
+
+                def "Desk" (
+                    prepend references = @../Assets/OpenStudio/Desk.usdc@
+                )
+                {
+                    quatf xformOp:orient = (1, 0, 0, 0) (
+                        customData = {
+                            float3 euler = (0, 0, 0)
+                        }
+                    )
+                    float3 xformOp:scale = (1, 1, 1)
+                    float3 xformOp:translate = (0, 0.0016, 0)
+                    uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient", "xformOp:scale"]
+
+                    def SpatialComponent "CollisionComponent"
+                    {
+                        uniform token info:id = "CollisionComponent"
+                        uint64 info:typeId = 10170138008305910195
+
+                        def SpatialStruct "shapes0"
+                        {
+                            float3 center = (0.000494197, 0.029549867, 0)
+                            uint64 id = 287
+                            uint64 info:typeId = 4878244361267076049
+                            bool isConvexMesh = 1
+                            quatf rotation = (1, 0, 0, 0)
+                            float3 size = (0.117210895, 0.059099734, 0.08475451)
+                            token type = "BOX"
+
+                            def SpatialStruct "mesh"
+                            {
+                                uint64 info:typeId = 7578755580861454209
+                                uint64 parent_resource_id = 0
+                                uint64 resource_id = 0
+                            }
+                        }
+                    }
+                }
+
+                def "MonitorIris" (
+                    prepend references = @../Assets/OpenStudio/MonitorIris.usdc@
+                )
+                {
+                    reorder nameChildren = ["Body", "Looks", "Outline", "Screen_04"]
+                    quatf xformOp:orient = (1, 0, 0, 0) (
+                        customData = {
+                            float3 euler = (0, 0, 0)
+                        }
+                    )
+                    float3 xformOp:scale = (1, 1, 1)
+                    float3 xformOp:translate = (0, 0.0596, -0.008)
+                    uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient", "xformOp:scale"]
+
+                    def Xform "Screen_04"
+                    {
+                        quatf xformOp:orient = (1, 0, 0, 0) (
+                            customData = {
+                                float3 euler = (0, 0, 0)
+                            }
+                        )
+                        float3 xformOp:scale = (1, 1, 1)
+                        float3 xformOp:translate = (0, 0.046, 0.013)
+                        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient", "xformOp:scale"]
+                    }
+                }
+
+                def "Keyboard" (
+                    prepend references = @../Assets/OpenStudio/Keyboard.usdc@
+                )
+                {
+                    quatf xformOp:orient = (1, 0, 0, 0) (
+                        customData = {
+                            float3 euler = (0, 0, 0)
+                        }
+                    )
+                    float3 xformOp:scale = (1, 1, 1)
+                    float3 xformOp:translate = (0, 0.0596, 0.026)
+                    uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient", "xformOp:scale"]
+                }
+
+                def "Mouse" (
+                    prepend references = @../Assets/OpenStudio/Mouse.usdc@
+                )
+                {
+                    quatf xformOp:orient = (1, 0, 0, 0) (
+                        customData = {
+                            float3 euler = (0, 0, 0)
+                        }
+                    )
+                    float3 xformOp:scale = (1, 1, 1)
+                    float3 xformOp:translate = (0.036, 0.0596, 0.026)
+                    uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient", "xformOp:scale"]
+                }
+
+                def "Succulent" (
+                    prepend references = @../Assets/OpenStudio/Succulent.usdc@
+                )
+                {
+                    quatf xformOp:orient = (1, 0, 0, 0) (
+                        customData = {
+                            float3 euler = (0, 0, 0)
+                        }
+                    )
+                    float3 xformOp:scale = (1, 1, 1)
+                    float3 xformOp:translate = (-0.041, 0.0596, 0.025)
+                    uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient", "xformOp:scale"]
+                }
+
+                def "PadIris" (
+                    prepend references = @../Assets/OpenStudio/PadIris.usdc@
+                )
+                {
+                    reorder nameChildren = ["Body", "Looks", "Worker_04"]
+                    quatf xformOp:orient = (1, 0, 0, 0) (
+                        customData = {
+                            float3 euler = (0, 0, 0)
+                        }
+                    )
+                    float3 xformOp:scale = (1, 1, 1)
+                    float3 xformOp:translate = (0, 0.0015999973, 0.09227085)
+                    uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient", "xformOp:scale"]
+
+                    def Xform "Worker_04"
+                    {
+                        quatf xformOp:orient = (-4.371139e-8, 0, 1, 0) (
+                            customData = {
+                                float3 euler = (0, 180, 0)
+                            }
+                        )
+                        float3 xformOp:scale = (1, 1, 1)
+                        float3 xformOp:translate = (0, 0, 0)
+                        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient", "xformOp:scale"]
+                    }
+                }
+            }
+
+            def "DenimMat" (
+                prepend references = @../Assets/OpenStudio/DenimMat.usdc@
+            )
+            {
+                quatf xformOp:orient = (0.70710677, 0, 0.70710677, 0) (
+                    customData = {
+                        float3 euler = (0, 90, 0)
+                    }
+                )
+                float3 xformOp:scale = (0.9, 1, 1.24)
+                float3 xformOp:translate = (-0.22006886, -0.18199998, 0.0012026615)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient", "xformOp:scale"]
+            }
+
+            def "SupplyCart" (
+                prepend references = @../Assets/OpenStudio/SupplyCart.usdc@
+            )
+            {
+                reorder nameChildren = ["Body", "Looks", "Outline", "Printer"]
+                quatf xformOp:orient = (1, 0, 0, 0) (
+                    customData = {
+                        float3 euler = (0, 0, 0)
+                    }
+                )
+                float3 xformOp:scale = (1, 1, 1)
+                float3 xformOp:translate = (0.0035220776, -0.18200003, -0.17067088)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient", "xformOp:scale"]
+
+                def "Printer" (
+                    prepend references = @../Assets/OpenStudio/Printer.usdc@
+                )
+                {
+                    quatf xformOp:orient = (1, 0, 0, 0) (
+                        customData = {
+                            float3 euler = (0, 0, 0)
+                        }
+                    )
+                    float3 xformOp:scale = (1, 1, 1)
+                    float3 xformOp:translate = (0, 0.048999995, 0)
+                    uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient", "xformOp:scale"]
+                }
+
+                def SpatialComponent "CollisionComponent"
+                {
+                    uniform token info:id = "CollisionComponent"
+                    uint64 info:typeId = 10170138008305910195
+
+                    def SpatialStruct "shapes0"
+                    {
+                        float3 center = (0.000473, 0.04, 0.002044)
+                        uint64 id = 288
+                        uint64 info:typeId = 4878244361267076049
+                        bool isConvexMesh = 1
+                        quatf rotation = (1, 0, 0, 0)
+                        float3 size = (0.084254, 0.08, 0.065912)
+                        token type = "BOX"
+
+                        def SpatialStruct "mesh"
+                        {
+                            uint64 info:typeId = 7578755580861454209
+                            uint64 parent_resource_id = 0
+                            uint64 resource_id = 0
+                        }
+                    }
+                }
+            }
+
+            def "CourierBot" (
+                prepend references = @../Assets/OpenStudio/CourierBot.usdc@
+            )
+            {
+                quatf xformOp:orient = (0.9799247, 0, 0.19936806, 0) (
+                    customData = {
+                        float3 euler = (0, 23.000013, 0)
+                    }
+                )
+                float3 xformOp:scale = (1, 1, 1)
+                float3 xformOp:translate = (0.060871758, -0.182, 0.05191634)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient", "xformOp:scale"]
+
+                def SpatialComponent "CollisionComponent"
+                {
+                    uniform token info:id = "CollisionComponent"
+                    uint64 info:typeId = 10170138008305910195
+
+                    def SpatialStruct "shapes0"
+                    {
+                        float3 center = (-0.000001, 0.015, 0.000304)
+                        uint64 id = 289
+                        uint64 info:typeId = 4878244361267076049
+                        bool isConvexMesh = 1
+                        quatf rotation = (1, 0, 0, 0)
+                        float3 size = (0.058, 0.03, 0.058)
+                        token type = "BOX"
+
+                        def SpatialStruct "mesh"
+                        {
+                            uint64 info:typeId = 7578755580861454209
+                            uint64 parent_resource_id = 0
+                            uint64 resource_id = 0
+                        }
+                    }
+                }
+            }
+        }
+
+        def Xform "Lounge"
+        {
+            reorder nameChildren = ["Sofa", "DaisyPillow", "PeachPillow", "MushroomLamp", "RubberTree", "SunRug", "TeaTable", "KittenBed", "BunnyPlush", "ToyBall"]
+            quatf xformOp:orient = (1, 0, 0, 0) (
+                customData = {
+                    float3 euler = (0, 0, 0)
+                }
+            )
+            float3 xformOp:scale = (1, 1, 1)
+            float3 xformOp:translate = (0, 0, 0)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient", "xformOp:scale"]
+
+            def "Sofa" (
+                prepend references = @../Assets/OpenStudio/Sofa.usdc@
+            )
+            {
+                quatf xformOp:orient = (1, 0, 0, 0) (
+                    customData = {
+                        float3 euler = (0, 0, 0)
+                    }
+                )
+                float3 xformOp:scale = (1, 1, 1)
+                float3 xformOp:translate = (0.234, -0.182, -0.147)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient", "xformOp:scale"]
+
+                def SpatialComponent "CollisionComponent"
+                {
+                    uniform token info:id = "CollisionComponent"
+                    uint64 info:typeId = 10170138008305910195
+
+                    def SpatialStruct "shapes0"
+                    {
+                        float3 center = (0, 0.02, -0.00002)
+                        uint64 id = 290
+                        uint64 info:typeId = 4878244361267076049
+                        bool isConvexMesh = 1
+                        quatf rotation = (1, 0, 0, 0)
+                        float3 size = (0.187192, 0.04, 0.093156)
+                        token type = "BOX"
+
+                        def SpatialStruct "mesh"
+                        {
+                            uint64 info:typeId = 7578755580861454209
+                            uint64 parent_resource_id = 0
+                            uint64 resource_id = 0
+                        }
+                    }
+
+                    def SpatialStruct "shapes1"
+                    {
+                        float3 center = (0, 0.047953, -0.03)
+                        uint64 id = 291
+                        uint64 info:typeId = 4878244361267076049
+                        bool isConvexMesh = 1
+                        quatf rotation = (1, 0, 0, 0)
+                        float3 size = (0.18, 0.095906, 0.03)
+                        token type = "BOX"
+
+                        def SpatialStruct "mesh"
+                        {
+                            uint64 info:typeId = 7578755580861454209
+                            uint64 parent_resource_id = 0
+                            uint64 resource_id = 0
+                        }
+                    }
+                }
+            }
+
+            def "DaisyPillow" (
+                prepend references = @../Assets/OpenStudio/DaisyPillow.usdc@
+            )
+            {
+                quatf xformOp:orient = (0.99452186, 0, 0.10452883, 0) (
+                    customData = {
+                        float3 euler = (0, 12, 0)
+                    }
+                )
+                float3 xformOp:scale = (1, 1, 1)
+                float3 xformOp:translate = (0.188, -0.138, -0.143)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient", "xformOp:scale"]
+            }
+
+            def "PeachPillow" (
+                prepend references = @../Assets/OpenStudio/PeachPillow.usdc@
+            )
+            {
+                quatf xformOp:orient = (0.9961947, 0, -0.08715549, 0) (
+                    customData = {
+                        float3 euler = (0, -10, 0)
+                    }
+                )
+                float3 xformOp:scale = (1, 1, 1)
+                float3 xformOp:translate = (0.279, -0.138, -0.142)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient", "xformOp:scale"]
+            }
+
+            def "MushroomLamp" (
+                prepend references = @../Assets/OpenStudio/MushroomLamp.usdc@
+            )
+            {
+                quatf xformOp:orient = (1, 0, 0, 0) (
+                    customData = {
+                        float3 euler = (0, 0, 0)
+                    }
+                )
+                float3 xformOp:scale = (1, 1, 1)
+                float3 xformOp:translate = (0.10930066, -0.182, -0.17)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient", "xformOp:scale"]
+
+                def SpatialComponent "CollisionComponent"
+                {
+                    uniform token info:id = "CollisionComponent"
+                    uint64 info:typeId = 10170138008305910195
+
+                    def SpatialStruct "shapes0"
+                    {
+                        float3 center = (0, 0.08, -0.000001)
+                        uint64 id = 292
+                        uint64 info:typeId = 4878244361267076049
+                        bool isConvexMesh = 1
+                        quatf rotation = (1, 0, 0, 0)
+                        float3 size = (0.16, 0.024, 1)
+                        token type = "CAPSULE"
+
+                        def SpatialStruct "mesh"
+                        {
+                            uint64 info:typeId = 7578755580861454209
+                            uint64 parent_resource_id = 0
+                            uint64 resource_id = 0
+                        }
+                    }
+                }
+            }
+
+            def "RubberTree" (
+                prepend references = @../Assets/OpenStudio/RubberTree.usdc@
+            )
+            {
+                quatf xformOp:orient = (1, 0, 0, 0) (
+                    customData = {
+                        float3 euler = (0, 0, 0)
+                    }
+                )
+                float3 xformOp:scale = (1, 1, 1)
+                float3 xformOp:translate = (0.36202306, -0.182, -0.1689011)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient", "xformOp:scale"]
+
+                def SpatialComponent "CollisionComponent"
+                {
+                    uniform token info:id = "CollisionComponent"
+                    uint64 info:typeId = 10170138008305910195
+
+                    def SpatialStruct "shapes0"
+                    {
+                        float3 center = (0, 0.02, 0)
+                        uint64 id = 293
+                        uint64 info:typeId = 4878244361267076049
+                        bool isConvexMesh = 1
+                        quatf rotation = (1, 0, 0, 0)
+                        float3 size = (0.036, 0.04, 0.036)
+                        token type = "BOX"
+
+                        def SpatialStruct "mesh"
+                        {
+                            uint64 info:typeId = 7578755580861454209
+                            uint64 parent_resource_id = 0
+                            uint64 resource_id = 0
+                        }
+                    }
+                }
+            }
+
+            def "SunRug" (
+                prepend references = @../Assets/OpenStudio/SunRug.usdc@
+            )
+            {
+                quatf xformOp:orient = (1, 0, 0, 0) (
+                    customData = {
+                        float3 euler = (0, 0, 0)
+                    }
+                )
+                float3 xformOp:scale = (1, 1, 1)
+                float3 xformOp:translate = (0.2290988, -0.182, 0)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient", "xformOp:scale"]
+            }
+
+            def "TeaTable" (
+                prepend references = @../Assets/OpenStudio/TeaTable.usdc@
+            )
+            {
+                reorder nameChildren = ["Body", "Looks", "Outline", "MatchaCup", "MatchaCup_02", "BerryCake"]
+                quatf xformOp:orient = (1, 0, 0, 0) (
+                    customData = {
+                        float3 euler = (0, 0, 0)
+                    }
+                )
+                float3 xformOp:scale = (1, 1, 1)
+                float3 xformOp:translate = (0.22834244, -0.179, 0.0027207201)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient", "xformOp:scale"]
+
+                def "MatchaCup" (
+                    prepend references = @../Assets/OpenStudio/MatchaCup.usdc@
+                )
+                {
+                    quatf xformOp:orient = (0.08715577, 0, 0.9961947, 0) (
+                        customData = {
+                            float3 euler = (0, 170, 0)
+                        }
+                    )
+                    float3 xformOp:scale = (0.99999976, 1, 0.99999976)
+                    float3 xformOp:translate = (-0.024999991, 0.038000003, -0.009000001)
+                    uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient", "xformOp:scale"]
+                }
+
+                def "MatchaCup_02" (
+                    prepend references = @../Assets/OpenStudio/MatchaCup.usdc@
+                )
+                {
+                    quatf xformOp:orient = (0.99452186, 0, -0.10452883, 0) (
+                        customData = {
+                            float3 euler = (0, -12, 0)
+                        }
+                    )
+                    float3 xformOp:scale = (1, 1, 1)
+                    float3 xformOp:translate = (0.02700001, 0.038000003, -0.010000001)
+                    uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient", "xformOp:scale"]
+                }
+
+                def "BerryCake" (
+                    prepend references = @../Assets/OpenStudio/BerryCake.usdc@
+                )
+                {
+                    quatf xformOp:orient = (1, 0, 0, 0) (
+                        customData = {
+                            float3 euler = (0, 0, 0)
+                        }
+                    )
+                    float3 xformOp:scale = (1, 1, 1)
+                    float3 xformOp:translate = (0, 0.038000003, 0.017)
+                    uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient", "xformOp:scale"]
+                }
+
+                def SpatialComponent "CollisionComponent"
+                {
+                    uniform token info:id = "CollisionComponent"
+                    uint64 info:typeId = 10170138008305910195
+
+                    def SpatialStruct "shapes0"
+                    {
+                        float3 center = (0, 0.02, 0)
+                        uint64 id = 294
+                        uint64 info:typeId = 4878244361267076049
+                        bool isConvexMesh = 1
+                        quatf rotation = (1, 0, 0, 0)
+                        float3 size = (0.08, 0.04, 0.08)
+                        token type = "BOX"
+
+                        def SpatialStruct "mesh"
+                        {
+                            uint64 info:typeId = 7578755580861454209
+                            uint64 parent_resource_id = 0
+                            uint64 resource_id = 0
+                        }
+                    }
+                }
+            }
+
+            def "KittenBed" (
+                prepend references = @../Assets/OpenStudio/KittenBed.usdc@
+            )
+            {
+                quatf xformOp:orient = (0.9961947, 0, -0.08715549, 0) (
+                    customData = {
+                        float3 euler = (0, -10, 0)
+                    }
+                )
+                float3 xformOp:scale = (1, 1, 1)
+                float3 xformOp:translate = (0.305, -0.182, 0.144)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient", "xformOp:scale"]
+
+                def SpatialComponent "CollisionComponent"
+                {
+                    uniform token info:id = "CollisionComponent"
+                    uint64 info:typeId = 10170138008305910195
+
+                    def SpatialStruct "shapes0"
+                    {
+                        float3 center = (-0.000001, 0.01, 0.000116)
+                        uint64 id = 295
+                        uint64 info:typeId = 4878244361267076049
+                        bool isConvexMesh = 1
+                        quatf rotation = (1, 0, 0, 0)
+                        float3 size = (0.1, 0.02, 0.1)
+                        token type = "BOX"
+
+                        def SpatialStruct "mesh"
+                        {
+                            uint64 info:typeId = 7578755580861454209
+                            uint64 parent_resource_id = 0
+                            uint64 resource_id = 0
+                        }
+                    }
+                }
+            }
+
+            def "BunnyPlush" (
+                prepend references = @../Assets/OpenStudio/BunnyPlush.usdc@
+            )
+            {
+                quatf xformOp:orient = (0.98162717, 0, 0.19080909, 0) (
+                    customData = {
+                        float3 euler = (0, 22, 0)
+                    }
+                )
+                float3 xformOp:scale = (1, 1, 1)
+                float3 xformOp:translate = (0.159, -0.182, 0.135)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient", "xformOp:scale"]
+
+                def SpatialComponent "CollisionComponent"
+                {
+                    uniform token info:id = "CollisionComponent"
+                    uint64 info:typeId = 10170138008305910195
+
+                    def SpatialStruct "shapes0"
+                    {
+                        float3 center = (6.519258e-7, 0.038601704, 0.0008449815)
+                        uint64 id = 296
+                        uint64 info:typeId = 4878244361267076049
+                        bool isConvexMesh = 1
+                        quatf rotation = (1, 0, 0, 0)
+                        float3 size = (0.07720338, 0.02423608, 1)
+                        token type = "CAPSULE"
+
+                        def SpatialStruct "mesh"
+                        {
+                            uint64 info:typeId = 7578755580861454209
+                            uint64 parent_resource_id = 0
+                            uint64 resource_id = 0
+                        }
+                    }
+                }
+            }
+
+            def "ToyBall" (
+                prepend references = @../Assets/OpenStudio/ToyBall.usdc@
+            )
+            {
+                quatf xformOp:orient = (1, 0, 0, 0) (
+                    customData = {
+                        float3 euler = (0, 0, 0)
+                    }
+                )
+                float3 xformOp:scale = (1, 1, 1)
+                float3 xformOp:translate = (0.194, -0.182, 0.16)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient", "xformOp:scale"]
+
+                def SpatialComponent "CollisionComponent"
+                {
+                    uniform token info:id = "CollisionComponent"
+                    uint64 info:typeId = 10170138008305910195
+
+                    def SpatialStruct "shapes0"
+                    {
+                        float3 center = (-9.0897083e-7, 0.01219, -2.8777868e-7)
+                        uint64 id = 297
+                        uint64 info:typeId = 4878244361267076049
+                        bool isConvexMesh = 1
+                        quatf rotation = (1, 0, 0, 0)
+                        float3 size = (0.01327894, 1, 1)
+                        token type = "SPHERE"
+
+                        def SpatialStruct "mesh"
+                        {
+                            uint64 info:typeId = 7578755580861454209
+                            uint64 parent_resource_id = 0
+                            uint64 resource_id = 0
+                        }
+                    }
+                }
+            }
+        }
+
+        def "Floor" (
+            prepend references = @../Assets/OpenStudio/Floor.usdc@
+        )
+        {
+            quatf xformOp:orient = (1, 0, 0, 0) (
+                customData = {
+                    float3 euler = (0, 0, 0)
+                }
+            )
+            float3 xformOp:scale = (1, 1, 1)
+            float3 xformOp:translate = (0, -0.2, 0)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient", "xformOp:scale"]
+
+            def SpatialComponent "CollisionComponent"
+            {
+                uniform token info:id = "CollisionComponent"
+                uint64 info:typeId = 10170138008305910195
+
+                def SpatialStruct "shapes0"
+                {
+                    float3 center = (0, 0.009, 0)
+                    uint64 id = 298
+                    uint64 info:typeId = 4878244361267076049
+                    bool isConvexMesh = 1
+                    quatf rotation = (1, 0, 0, 0)
+                    float3 size = (0.793, 0.018, 0.483)
+                    token type = "BOX"
+
+                    def SpatialStruct "mesh"
+                    {
+                        uint64 info:typeId = 7578755580861454209
+                        uint64 parent_resource_id = 0
+                        uint64 resource_id = 0
+                    }
+                }
+            }
+        }
+
+        def Xform "Root_Relax"
+        {
+            reorder nameChildren = ["Relax_01", "Relax_02", "Relax_03", "Relax_04", "Relax_05"]
+            quatf xformOp:orient = (1, 0, 0, 0) (
+                customData = {
+                    float3 euler = (0, 0, 0)
+                }
+            )
+            float3 xformOp:scale = (1, 1, 1)
+            float3 xformOp:translate = (0, -0.2, 0)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient", "xformOp:scale"]
+
+            def Xform "Relax_01"
+            {
+                quatf xformOp:orient = (1, 0, 0, 0) (
+                    customData = {
+                        float3 euler = (0, 0, 0)
+                    }
+                )
+                float3 xformOp:scale = (1, 1, 1)
+                float3 xformOp:translate = (0.19267942, 0, -0.07599708)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient", "xformOp:scale"]
+            }
+
+            def Xform "Relax_02"
+            {
+                quatf xformOp:orient = (1, 0, 0, 0) (
+                    customData = {
+                        float3 euler = (0, 0, 0)
+                    }
+                )
+                float3 xformOp:scale = (1, 1, 1)
+                float3 xformOp:translate = (0.27251476, 0, -0.08137062)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient", "xformOp:scale"]
+            }
+
+            def Xform "Relax_03"
+            {
+                quatf xformOp:orient = (0.5150381, 0, 0.8571673, 0) (
+                    customData = {
+                        float3 euler = (0, 118, 0)
+                    }
+                )
+                float3 xformOp:scale = (0.99999994, 1, 0.99999994)
+                float3 xformOp:translate = (0.14278235, 0, 0.042988285)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient", "xformOp:scale"]
+            }
+
+            def Xform "Relax_04"
+            {
+                quatf xformOp:orient = (1, 0, 0, 0) (
+                    customData = {
+                        float3 euler = (0, 0, 0)
+                    }
+                )
+                float3 xformOp:scale = (1, 1, 1)
+                float3 xformOp:translate = (0.04802071, -1.4901161e-8, 0.11376096)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient", "xformOp:scale"]
+            }
+
+            def Xform "Relax_05"
+            {
+                quatf xformOp:orient = (1, 0, 0, 0) (
+                    customData = {
+                        float3 euler = (0, 0, 0)
+                    }
+                )
+                float3 xformOp:scale = (1, 1, 1)
+                float3 xformOp:translate = (0.042429984, -1.4901161e-8, -0.06973175)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient", "xformOp:scale"]
+            }
         }
     }
 }

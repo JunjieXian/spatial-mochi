@@ -14,6 +14,8 @@ import com.pico.spatial.core.ecs.CollisionComponent
 import com.pico.spatial.core.ecs.Entity
 import com.pico.spatial.core.ecs.TransformComponent
 import com.pico.spatial.core.ecs.resource.AssetBundle
+import com.pico.spatial.core.ecs.resource.ResourceLoadingException
+import com.pico.spatial.core.math.Transform
 import com.pico.spatial.core.math.Vector3
 import com.pico.spatial.ui.geometry.Offset3D
 import com.sprixel.spatialpet.pet.character.CharacterBase
@@ -26,6 +28,7 @@ import com.sprixel.spatialpet.pet.components.LocomotionComponent
 import com.sprixel.spatialpet.pet.config.PetProfileCatalog
 import com.sprixel.spatialpet.pet.interaction.InteractionHandler
 import com.sprixel.spatialpet.pet.interaction.InteractionListener
+import com.sprixel.spatialpet.pet.locomotion.PetLocomotionMath
 import com.sprixel.spatialpet.pet.locomotion.SpatialVec3
 import com.sprixel.spatialpet.pet.locomotion.toPose
 import com.sprixel.spatialpet.pet.network.PetRelaySyncBridge
@@ -55,7 +58,7 @@ import kotlinx.coroutines.withContext
 
 private const val TAG = "SpatialPetScene"
 private const val EDITOR_BUNDLE_URI = "asset://scenes/editor-scene.bundle"
-private const val EDITOR_SCENE_KEY = "Default"
+private const val EDITOR_SCENE_KEY = "Scenes/Default"
 private const val EDITOR_CHARACTER_ANCHOR = "Anchor_PetProxy"
 private const val EDITOR_VOLUME_SNAPSHOT = "scenes/editor-container-size.properties"
 private const val METERS_PER_EDITOR_DP = 0.0008f
@@ -70,6 +73,41 @@ internal fun <T> findCharacterAnchor(
     name: (T) -> String,
     hasTemplates: (T) -> Boolean,
 ): T? = entities.singleOrNull { name(it) == EDITOR_CHARACTER_ANCHOR }?.takeIf(hasTemplates)
+
+internal fun <T> officeMarkers(nodes: List<T>, kind: String, name: (T) -> String): Map<Int, T> {
+    val pattern = Regex("${kind}_([0-9]{2})", RegexOption.IGNORE_CASE)
+    return nodes.mapNotNull { node ->
+        val index = pattern.matchEntire(name(node))?.groupValues?.get(1)?.toInt() ?: return@mapNotNull null
+        if (index == 0 || (kind != "Relax" && index > 4)) null else index to node
+    }.groupBy({ it.first }, { it.second }).mapNotNull { (index, matches) ->
+        matches.singleOrNull()?.let { index to it }
+    }.toMap()
+}
+
+/** Local transforms from marker to character parent, excluding that shared parent. */
+internal fun markerPose(chain: List<Transform>): CharacterPose? {
+    if (chain.isEmpty()) return null
+    var point = Vector3.ZERO
+    var forward = Vector3(0f, 0f, 1f)
+    for (local in chain) {
+        point = local.position + local.quaternion.rotateVector(local.scale * point)
+        forward = local.quaternion.rotateVector(forward)
+    }
+    val yaw = PetLocomotionMath.computeTargetYawDegrees(forward.x, forward.z)
+    return CharacterPose(point.x, point.y, point.z, yaw).takeIf { it.isFinite() }
+}
+
+private fun Entity.poseRelativeTo(parent: Entity): CharacterPose? {
+    // Native world matrices can be stale during bundle initialization.
+    val chain = mutableListOf<Transform>()
+    var current = this
+    while (current != parent) {
+        val local = current.components[TransformComponent::class.java] ?: return null
+        chain += Transform(local.position, local.quaternion, local.scaleVector)
+        current = current.getParent() ?: return null
+    }
+    return markerPose(chain)
+}
 
 @MainThread
 internal class PetSceneGlue(
@@ -124,6 +162,7 @@ internal class PetSceneGlue(
         },
         logger = { message -> Log.i(TAG, message) },
         applyRemoteStatus = CharacterBase::applyRemoteStatus,
+        onReminder = CharacterBase::onReminder,
     )
     private val relayClient: RelayWebSocketClient = RelayWebSocketClient(
         config = relayConfig,
@@ -163,6 +202,7 @@ internal class PetSceneGlue(
 
     fun updateRelaySettings(serverUrl: String, enabled: Boolean) {
         if (disposed || !RelayAddressParser.isValidWsUrl(serverUrl)) return
+        if (!enabled || serverUrl.trim() != relayConfig.serverUrl) relayBridge.resetTasks()
         relayConfig = relayConfig.copy(serverUrl = serverUrl.trim(), enabled = enabled)
         relayClient.updateConfig(relayConfig)
     }
@@ -219,7 +259,16 @@ internal class PetSceneGlue(
             }
             currentCoroutineContext().ensureActive()
             val root = loadEntityWithRollbackSafety(
-                loadEntity = { bundle.loadModelSuspend(EDITOR_SCENE_KEY) },
+                loadEntity = {
+                    try {
+                        bundle.loadModelSuspend(attempt.modelKey)
+                    } catch (error: ResourceLoadingException) {
+                        // Interactive Editor builds use Scenes as the root, CLI packs use Sources.
+                        if (error.errorCode != ResourceLoadingException.ResourceErrorCode.NO_ENTRY) throw error
+                        attempt.modelKey = "Default"
+                        bundle.loadModelSuspend(attempt.modelKey)
+                    }
+                },
                 trackEntity = { attempt.root = it },
             )
             val entities = walkEditorScene(root) { it.getChildren().asList() }.toList()
@@ -235,12 +284,23 @@ internal class PetSceneGlue(
                 entity.components[CollisionComponent::class.java] != null &&
                     generateSequence(entity) { it.getParent() }.none { it == anchor }
             }
+            val siblings = parent.getChildren().asList()
+            val office = siblings.singleOrNull { it.getName() in setOf("MiniOffice", "MiniOffice_1") }
+                ?.components?.get(TransformComponent::class.java)
+            val officeScale = office?.scaleVector?.x?.takeIf { it.isFinite() && it > 0f } ?: 1f
+            fun poses(kind: String) = officeMarkers(entities, kind, Entity::getName).mapNotNull { (index, marker) ->
+                marker.poseRelativeTo(parent)?.let { index to it }
+            }.toMap()
             val scene = CharacterScene(
                 context = context,
                 scope = scope,
                 compositionContext = compositionContext,
                 parent = parent,
+                officeScale = officeScale,
                 anchorPose = SpatialVec3(position.x, position.y, position.z).toPose(transform.eulerAngles.yaw),
+                desks = poses("Worker"),
+                relaxSpots = poses("Relax").values.toList(),
+                screens = officeMarkers(entities, "Screen", Entity::getName),
                 agentTemplate = checkNotNull(anchor.components[AgentStateComponent::class.java]),
                 interactionTemplate = checkNotNull(anchor.components[InteractionComponent::class.java]),
                 locomotionTemplate = checkNotNull(anchor.components[LocomotionComponent::class.java]),
@@ -263,7 +323,8 @@ internal class PetSceneGlue(
             characterManager = manager
             manager.updateViewerYaw(viewerYawDegrees)
             manager.sync(desiredSlots)
-            Log.i(TAG, "Editor scene '$EDITOR_SCENE_KEY' ready with ${colliders.size} authored support colliders.")
+            attachWorkerScreens(scene, manager, relayConnectionState, relayBridge.workerStates)
+            Log.i(TAG, "Editor scene '${attempt.modelKey}' ready with ${colliders.size} authored support colliders.")
         } catch (error: Throwable) {
             if (loadedScene === attempt) releaseLoadedScene() else releaseScene(attempt)
             throw error
@@ -358,12 +419,13 @@ internal class PetSceneGlue(
             runCatching { root.destroy(true) }
         }
         scene.bundle?.let { bundle ->
-            runCatching { bundle.releaseModel(EDITOR_SCENE_KEY) }
+            runCatching { bundle.releaseModel(scene.modelKey) }
             runCatching { bundle.close() }
         }
     }
 
     private class LoadedEditorScene(val view: SpatialViewContent) {
+        var modelKey = EDITOR_SCENE_KEY
         var bundle: AssetBundle? = null
         var root: Entity? = null
         var parent: Entity? = null

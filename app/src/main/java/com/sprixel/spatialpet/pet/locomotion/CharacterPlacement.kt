@@ -14,6 +14,12 @@ internal data class CharacterFootprint(val position: SpatialVec3, val radius: Fl
         position.distanceXZ(other.position) < radius + other.radius
 }
 
+/** Desk markers sit at the feet. Raise older saved poses along with a raised office floor. */
+internal fun PetVolumeBounds.withOfficeFloor(desks: Collection<CharacterPose>): PetVolumeBounds {
+    val floor = desks.asSequence().map { it.y }.filter { it in minY..maxY }.minOrNull() ?: return this
+    return copy(minY = floor, floorY = floor)
+}
+
 internal fun chooseCharacterSpawnPose(
     saved: CharacterPose?,
     anchor: CharacterPose,

@@ -2,92 +2,131 @@
 
 # Spatial Mochi
 
-**A mini desktop pet for Shared Space on PICO OS 6 that mirrors your computer's AI coding assistant status in real time.**
+**A miniature office for your AI coding assistants in PICO OS 6 Shared Space.**
 
-English | [简体中文](./docs/README.zh-CN.md)
+English · [简体中文](./docs/README.zh-CN.md)
 
-[![PICO OS 6](https://img.shields.io/badge/PICO_OS-6_Shared_Space-5B6CFF?style=flat-square)](#)
-[![PICO Spatial SDK](https://img.shields.io/badge/Spatial_SDK-6.3.4-3B82F6?style=flat-square)](#)
-[![Kotlin](https://img.shields.io/badge/Kotlin-2.1.20_%2B_Compose-7F52FF?style=flat-square&logo=kotlin&logoColor=white)](#)
-[![Node.js](https://img.shields.io/badge/Node.js-24%2B-339933?style=flat-square&logo=nodedotjs&logoColor=white)](#)
-[![Protocol](https://img.shields.io/badge/Sync-WebSocket_%2B_HTTP_%2B_UDP-0EA5E9?style=flat-square)](#)
-[![License: MIT](https://img.shields.io/badge/License-MIT-F59E0B?style=flat-square)](#-license)
+![PICO OS 6](https://img.shields.io/badge/PICO_OS-6_Shared_Space-5B6CFF?style=flat-square)
+![PICO Spatial SDK](https://img.shields.io/badge/Spatial_SDK-6.3.4-3B82F6?style=flat-square)
+![Kotlin](https://img.shields.io/badge/Kotlin-2.1.20_%2B_Compose-7F52FF?style=flat-square&logo=kotlin&logoColor=white)
+![Node.js](https://img.shields.io/badge/Node.js-24.x-339933?style=flat-square&logo=nodedotjs&logoColor=white)
+![Protocol](https://img.shields.io/badge/Sync-WebSocket_%2B_HTTP_%2B_UDP-0EA5E9?style=flat-square)
+![License: MIT](https://img.shields.io/badge/License-MIT-F59E0B?style=flat-square)
 
-<br />
-
-<img src="./docs/images/preview-overview.png" alt="Spatial Mochi running in a PICO OS 6 Shared Space Volumetric container" width="88%" />
+<img src="./docs/images/preview-overview.png" alt="Spatial Mochi characters, workstations, and lounge in PICO Shared Space" width="90%" />
 
 </div>
 
----
+Spatial Mochi brings activity from your desktop coding tools into your headset. Up to four chibi characters share an office. Glance at a monitor to see which tool is active, read the bubble above a character to see what it’s doing, and watch for it to turn toward you when it needs approval.
 
-## ✨ Highlights
+[Quick start](#quick-start) · [Troubleshooting](#troubleshooting) · [Build from source](#build-from-source) · [Relay guide (Chinese)](./relay-server/README.md)
 
-- **🦊 3D desktop pets in a miniature scene.** Chibi-style pets share a miniature scene in a PICO OS 6 Shared Space Volumetric container. The floating toolbar at the bottom hides automatically.
-- **🐾 Multi-pets in one scene.** Assign each pet to an AI coding assistant and follow their activity side by side. You can add pet more than once.
-- **🎭 Nine expressive states with smooth crossfades.** The pet animates six AI harness lifecycle states (`idle`, `thinking`, `working`, `waiting`, `done`, `error`) and owning interaction states.
-- **💬 Animated overhead status bubble.** A bubble above the pet updates in real time with status icons (`💭`, `⚡`, `✋`, `✨`, `😵`, `💖`, `💤`), a short task summary, and animations such as bouncing dots while thinking, a spinning arc while working, a pulse while waiting, a shake on error, a bounce when happy, and a drifting icon when sleepy.
-- **🖐️ Spatial touch, pinch to grab, and gravity.** Tap the pet to trigger a `happy` reaction. Pinch and drag to pick it up (`held`), then let go and watch it fall naturally. The pet turns to face you when idle.
-- **📡 Automatic LAN discovery.** On the headset, open **Settings → Connection** and tap **Scan** to find the relay server on your computer. Discovery uses UDP broadcasts on port `8766`, with `/api/health` probes on the `/24` subnet and a priority check of `10.0.2.2` on the emulator. You can also enter an IP address or a `ws://` URL manually.
+## How the office works
 
----
+| Tool state | What you see |
+| --- | --- |
+| Thinking `thinking` | Animated dots appear in the character’s bubble. |
+| Working `working` | The character walks to its desk and faces the monitor. When the tool provides task details, the bubble shows up to three lines of text. |
+| Waiting `waiting` | The character stays at its desk and turns toward you. Respond on your computer. When work resumes, the character turns back to the monitor. |
+| Done `done` | A brief completion message appears. Once idle, the character picks a free spot at random from five lounge anchors, walks there, and faces the direction set by the anchor. |
+| Idle `idle` | Pinch and drag a character to move it, then release it to let it land. A completed task triggers just one trip to the lounge. |
+| Error `error` | The character shows an error and moves toward the front of the scene if there’s room. |
 
-## 🤖 Agent-First Setup (Recommended)
+**Desk monitors** show the connected tool’s logo and status, including when the relay is connecting or offline. **Task summaries** appear only during work. Interactions vary by character. For example, tap DeepSeek for a happy reaction or leave it idle for five minutes to see it doze off.
 
-Give **DeepSeek Harness**, **Claude Code**, **Codex**, or **Antigravity** the repository URL or the path to your local clone, along with the prompt below. Your agent handles setup without manual configuration edits or a browser-based debug console.
+## Quick start
 
-> Please install Spatial Mochi by following [`https://github.com/JunjieXian/spatial-mochi/blob/main/relay-server/INSTALL_AGENT.md`](https://github.com/JunjieXian/spatial-mochi/blob/main/relay-server/INSTALL_AGENT.md), verify the setup with `doctor --probe` and `status`, and tell me how to connect my PICO headset.
+Run Spatial Mochi on a PICO headset or emulator and one shared relay on your computer. If you need an APK, follow [Build from source](#build-from-source).
 
-Once setup is complete on your computer, connect from your PICO headset.
+### 1. Install the desktop relay
 
-1. Open **Spatial Mochi** and tap the **Settings (⚙️)** button on the floating capsule toolbar at the bottom.
-2. Open the **Connection** tab and make sure your headset and computer are on the same Wi-Fi network. Tap **Scan** and select your computer to connect, or enter the IP address your agent provided.
+Choose one of the two methods below. Use a trusted LAN and keep the relay off the public internet. Pick a permanent directory because both the service and the tool integrations use absolute paths.
 
----
+**Ask your coding assistant**
 
-## 🚀 Manual Quick Start (Relay Server)
+Share the repository URL or your local checkout path with your assistant and paste this prompt.
 
-Install [Node.js 24+](https://nodejs.org/) on Windows, macOS, or Linux.
+> Follow https://github.com/JunjieXian/spatial-mochi/blob/main/relay-server/INSTALL_AGENT.md to install Spatial Mochi Relay on my computer and connect my installed coding tools. Run `doctor --probe` and `status`, then tell me which tools are configured and which LAN address to enter on my headset.
+
+**Install manually**
+
+Install [Node.js 24.x](https://nodejs.org/) on Windows, macOS, or Linux. Run these commands from the repository root.
 
 ```sh
 cd relay-server
-npm install
-node ./bin/spatialpet-relay.mjs setup --dry-run  # Preview which tools will be checked and which settings will change
-node ./bin/spatialpet-relay.mjs setup            # Integrate local harnesses and create .spatialpet.bak backups
-node ./bin/spatialpet-relay.mjs service install  # Start now and at user login after reboot
-node ./bin/spatialpet-relay.mjs service status   # Check enabled, running and online
-node ./bin/spatialpet-relay.mjs doctor --probe   # Check Node.js, the ws dependency, service health, WebSocket, and hook routing
-node ./bin/spatialpet-relay.mjs status           # Show relay status, connected headsets, and the computer's LAN IPv4 address
+npm ci
+node ./bin/spatialpet-relay.mjs setup --dry-run
+node ./bin/spatialpet-relay.mjs setup
+node ./bin/spatialpet-relay.mjs service install
+node ./bin/spatialpet-relay.mjs service status
+node ./bin/spatialpet-relay.mjs doctor --probe
+node ./bin/spatialpet-relay.mjs status
 ```
 
-Keep the relay and Node in a stable location. The service runs after sign-in via Task Scheduler, launchd or systemd --user. If upgrading from a previous `start --daemon`, verify and stop that daemon first. Use a trusted LAN and reserve the computer's IP for automatic reconnect. Each character follows its selected `tool` ID, such as `dsh`, `codex`, `claude-code` or `antigravity`.
+Review the `--dry-run` output before continuing. By default, `setup` detects installed tools and backs up existing configuration files before changing them. To configure a single tool, add an option such as `--tool codex` to both `setup` commands. The service starts immediately and runs again when you sign in.
 
-### Connect from Spatial Mochi
+### 2. Connect the headset and assign characters
 
-- **PICO headset on the same Wi-Fi network.** Open **Settings → Connection → Scan** to discover the relay via UDP port `8766` and a `/24` subnet scan. You can also use the LAN IP address from `status` to enter an address such as `ws://192.168.1.20:8765/ws`.
-- **PICO emulator.** Connects to `ws://10.0.2.2:8765/ws` by default.
+1. Connect your headset and computer to the same LAN. From the bottom toolbar in Spatial Mochi, open **Settings → Connection → Scan** and select your computer.
+2. Open **Settings → Pet → Add character** and pick a character and a tool. You can also change an existing character’s binding. Characters occupy desks 1–4 in list order.
+3. Start a real task in the connected tool on your computer. Check the corresponding monitor and bubble to verify that the headset receives updates.
 
-### Common Relay Commands
+| Default character | Desktop tool | `--tool` value |
+| --- | --- | --- |
+| DeepSeek | DeepSeek Harness | `dsh` |
+| Claude Code | Claude Code | `claude-code` |
+| Codex | OpenAI Codex | `codex` |
+| Gemini | Google Antigravity | `antigravity` |
 
-```sh
-# Run from the relay-server/ directory
-node ./bin/spatialpet-relay.mjs status     # Show tool status, client connections, and the LAN IP address
-node ./bin/spatialpet-relay.mjs service uninstall  # Stop the service and remove automatic startup
-node ./bin/spatialpet-relay.mjs uninstall  # Safely remove the added hooks and plugins while preserving existing settings
-npm test                                 # Run the relay server's unit tests
-```
+You can add the same character more than once. Updates are keyed by tool ID. Characters bound to the same tool mirror its status and cannot distinguish separate sessions of that tool.
+
+## Troubleshooting
+
+| Symptom | What to check |
+| --- | --- |
+| Your computer doesn’t appear in a scan | Run `npm run status` in `relay-server/`. Use the reported LAN IP to connect manually, for example `ws://192.168.1.20:8765/ws`. Check client isolation and firewall settings. The relay uses TCP `8765` for connections and UDP `8766` for discovery by default. |
+| The emulator won’t connect | The default address is `ws://10.0.2.2:8765/ws`. If the relay runs on a different computer, use that computer’s LAN IP. |
+| The headset connects but the character stays idle | Check the `petId → tool` bindings in `status`. Start a new coding session and run a task. Restart the tool if it hasn’t reloaded the configuration. A successful `doctor --probe` checks the route but doesn’t confirm that a real event arrived. |
+
+Use the [local debug console](http://127.0.0.1:8765/debug) on your computer to simulate state changes. See the [installation checklist](./relay-server/INSTALL_AGENT.md) and [relay protocol guide (Chinese)](./relay-server/README.md) for more options.
 
 <details>
-<summary>CLI options and environment variables</summary>
+<summary>Maintenance and removal</summary>
 
-- `setup [--tool auto|dsh|claude-code|codex|antigravity|all] [--profile desktop] [--url http://127.0.0.1:8765] [--dry-run]`
-- `start [--daemon] [--port 8765] [--host 0.0.0.0]` supports the `HOST`, `PORT`, `SPATIALPET_DISCOVERY_PORT`, and `SPATIALPET_RELAY_HOME` environment variables.
-- `uninstall [--tool all|dsh|claude-code|codex|antigravity] [--profile desktop] [--dry-run]`
-- To simulate status updates manually, open the optional local console at `http://127.0.0.1:8765/debug`. The relay server README documents the full HTTP and WebSocket protocol. [Relay server README](./relay-server/README.md)
+Run these commands from `relay-server/` to stop the service, remove automatic startup, and uninstall the tool integrations.
+
+```sh
+node ./bin/spatialpet-relay.mjs service uninstall
+node ./bin/spatialpet-relay.mjs uninstall
+```
+
+To remove only one integration, keep the service running and use `node ./bin/spatialpet-relay.mjs uninstall --tool codex`. When upgrading from `start --daemon`, use `status` to identify the old relay process before stopping it with `node ./bin/spatialpet-relay.mjs stop`.
 
 </details>
 
----
+## Build from source
+
+Use JDK 21 and Android SDK Platform 35. Set `sdk.dir` in `local.properties` at the repository root. From that directory, run the command for your platform.
+
+```sh
+# Windows PowerShell
+.\gradlew.bat testDebugUnitTest assembleDebug
+
+# macOS / Linux
+./gradlew testDebugUnitTest assembleDebug
+```
+
+Install `app/build/outputs/apk/debug/app-debug.apk` on a PICO OS 6 headset or emulator. To test the relay separately, run `npm test` in `relay-server/` after installing dependencies.
+
+### Edit the office
+
+Open [editor-scene.spatialproject](./editor-scene/editor-scene.spatialproject) in Spatial Editor. Scale `Environment` in [Default.usda](./editor-scene/Sources/Scenes/Default.usda) to resize the office while keeping characters at their original size. Characters and `Environment` are siblings under `Root`.
+
+- `Worker_01` through `Worker_04` are children of the desk pads and set each character’s position and facing direction.
+- `Screen_01` through `Screen_04` are children of the monitors and position the status panels.
+- `Relax_01` through `Relax_05` under `Root_Relax` set the lounge positions and facing directions.
+
+After editing, pack the scene to `editor-scene/Build/editor-scene.bundle` and rebuild with Gradle. If that file is absent, the app uses the [bundled scene](./app/src/main/assets/scenes/editor-scene.bundle) checked into the repository.
 
 ## 📄 License
 
