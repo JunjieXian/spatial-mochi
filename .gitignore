@@ -79,3 +79,4 @@ __pycache__
 /assets
 /relay-server/test
 /docs/spec
+/design
